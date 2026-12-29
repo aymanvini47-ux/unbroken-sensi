@@ -25,6 +25,7 @@ jobs:
           mkdir -p UnbrokenSensi/www/assets
           cat asset-parts/intro-*.b64 | base64 -D > UnbrokenSensi/www/assets/intro.mp4
           cat asset-parts/header-yuta-*.b64 | base64 -D > UnbrokenSensi/www/assets/header-yuta.mp4
+          cat asset-parts/activation-*.b64 | base64 -D > UnbrokenSensi/www/assets/activation.m4a
           ls -lh UnbrokenSensi/www/assets/
           ls -lh UnbrokenSensi/www/index.html
           grep -c "UNBROKEN SENSI" UnbrokenSensi/www/index.html
