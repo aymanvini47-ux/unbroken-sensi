@@ -10,18 +10,13 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 15
+      - name: Select Xcode
         run: |
           ls /Applications | grep Xcode || true
-          if [ -d /Applications/Xcode_15.4.app ]; then
-            sudo xcode-select -s /Applications/Xcode_15.4.app
-          elif [ -d /Applications/Xcode_15.2.app ]; then
-            sudo xcode-select -s /Applications/Xcode_15.2.app
-          fi
           xcodebuild -version
 
       - name: Assemble web app and icon
