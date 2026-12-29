@@ -1,0 +1,94 @@
+name: Build unsigned IPA
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 15
+        run: |
+          ls /Applications | grep Xcode || true
+          if [ -d /Applications/Xcode_15.4.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.4.app
+          elif [ -d /Applications/Xcode_15.2.app ]; then
+            sudo xcode-select -s /Applications/Xcode_15.2.app
+          fi
+          xcodebuild -version
+
+      - name: Assemble web app and icon
+        run: |
+          cat web-parts/part-*.txt > UnbrokenSensi/www/index.html
+          ls -lh UnbrokenSensi/www/index.html
+          grep -c "UNBROKEN SENSI" UnbrokenSensi/www/index.html
+          python3 - <<'PY'
+          import zlib, struct
+          W=H=1024
+          rows=b''
+          for y in range(H):
+              row=bytearray([0])
+              for x in range(W):
+                  r=int(40+80*x/W); g=0; b=int(90+120*y/H)
+                  d=((x-512)**2+(y-512)**2)**0.5
+                  if 210<d<300: r,g,b=255,255,255
+                  row+=bytes([r,g,b])
+              rows+=bytes(row)
+          def chunk(t,data):
+              c=struct.pack('>I',len(data))+t+data
+              return c+struct.pack('>I',zlib.crc32(t+data)&0xffffffff)
+          png=b'\x89PNG\r\n\x1a\n'
+          png+=chunk(b'IHDR',struct.pack('>IIBBBBB',W,H,8,2,0,0,0))
+          png+=chunk(b'IDAT',zlib.compress(rows,9))
+          png+=chunk(b'IEND',b'')
+          open('UnbrokenSensi/Assets.xcassets/AppIcon.appiconset/icon-1024.png','wb').write(png)
+          print('icon bytes',len(png))
+          PY
+          ls -lh UnbrokenSensi/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild \
+            -project UnbrokenSensi.xcodeproj \
+            -scheme UnbrokenSensi \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned .ipa
+        run: |
+          APP=$(find build/DerivedData -name "UnbrokenSensi.app" -type d | head -n 1)
+          echo "App: $APP"
+          test -n "$APP"
+          rm -rf Payload UnbrokenSensi-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -r UnbrokenSensi-unsigned.ipa Payload
+          ls -lh UnbrokenSensi-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnbrokenSensi-unsigned-ipa
+          path: UnbrokenSensi-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Publish IPA release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ipa-${{ github.run_number }}"
+          gh release create "$TAG" UnbrokenSensi-unsigned.ipa \
+            --title "unbroken sensi IPA (unsigned) $TAG" \
+            --notes "Unsigned IPA. Sign it with your own Apple ID (Sideloadly/AltStore) before installing."
