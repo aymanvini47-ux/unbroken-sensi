@@ -1,9 +1,13 @@
 #import "ViewController.h"
 #import <WebKit/WebKit.h>
+#import <AVFoundation/AVFoundation.h>
 #include <sys/utsname.h>
 
 @interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate>
 @property (nonatomic, strong) WKWebView *webView;
+@property (nonatomic, strong) AVPlayer *introPlayer;
+@property (nonatomic, strong) AVPlayerLayer *introLayer;
+@property (nonatomic, strong) UIView *introView;
 @end
 
 @implementation ViewController
@@ -12,9 +16,10 @@
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor blackColor];
     [self setupWebView];
-    // The HTML app plays its own entrance video (no skip button);
-    // load the web view immediately so the entrance is not duplicated.
     [self loadApp];
+    // Play the entrance animation natively (WKWebView video was static/glitchy
+    // on iPhone 7 Plus). The page skips its web intro via nativeIntroPlayed.
+    [self playNativeIntro];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -60,6 +65,49 @@
     [self.webView loadFileURL:indexURL allowingReadAccessToURL:wwwURL];
 }
 
+
+#pragma mark - Native entrance animation
+
+- (void)playNativeIntro {
+    NSString *wwwPath = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
+    NSString *introPath = [wwwPath stringByAppendingPathComponent:@"assets/intro.mp4"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:introPath]) return;
+    NSURL *url = [NSURL fileURLWithPath:introPath];
+    self.introPlayer = [AVPlayer playerWithURL:url];
+    self.introPlayer.actionAtItemEnd = AVPlayerActionAtItemEndPause;
+    self.introView = [[UIView alloc] initWithFrame:self.view.bounds];
+    self.introView.backgroundColor = [UIColor blackColor];
+    self.introView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    self.introLayer = [AVPlayerLayer playerLayerWithPlayer:self.introPlayer];
+    self.introLayer.frame = self.introView.bounds;
+    self.introLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+    [self.introView.layer addSublayer:self.introLayer];
+    [self.view addSubview:self.introView];
+    [[NSNotificationCenter defaultCenter] addObserver:self
+        selector:@selector(introDidFinish:)
+        name:AVPlayerItemDidPlayToEndTimeNotification
+        object:self.introPlayer.currentItem];
+    // Safety fallback: never trap the user on the intro.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(9.5 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{ [self finishIntro]; });
+    [self.introPlayer play];
+}
+
+- (void)introDidFinish:(NSNotification *)note { [self finishIntro]; }
+
+- (void)finishIntro {
+    if (!self.introView) return;
+    UIView *view = self.introView;
+    self.introView = nil;
+    [self.introPlayer pause];
+    [UIView animateWithDuration:0.35 animations:^{ view.alpha = 0; }
+                     completion:^(BOOL done) {
+        [view removeFromSuperview];
+        self.introPlayer = nil;
+        self.introLayer = nil;
+    }];
+}
+
 #pragma mark - Device info
 
 - (NSString *)deviceModelIdentifier {
@@ -85,7 +133,8 @@
         @"usedStorage": @(used),
         @"totalBytes": @(total),
         @"freeBytes": @(freeSpace),
-        @"usedBytes": @(used)
+        @"usedBytes": @(used),
+        @"nativeIntroPlayed": @YES
     };
 }
 
