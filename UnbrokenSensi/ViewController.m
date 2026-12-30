@@ -20,6 +20,18 @@
     // Play the entrance animation natively (WKWebView video was static/glitchy
     // on iPhone 7 Plus). The page skips its web intro via nativeIntroPlayed.
     [self playNativeIntro];
+    // Re-read exact storage every time the user returns to the app.
+    [[NSNotificationCenter defaultCenter] addObserver:self
+        selector:@selector(pushFreshDeviceInfo)
+        name:UIApplicationDidBecomeActiveNotification object:nil];
+}
+
+- (void)pushFreshDeviceInfo {
+    NSString *js = [NSString stringWithFormat:
+        @"window.UnbrokenDevice = %@; if (window.onDeviceInfo) window.onDeviceInfo(window.UnbrokenDevice);"
+         "document.querySelectorAll('video').forEach(function(v){ v.muted = true; var p = v.play(); if (p) p.catch(function(){}); });",
+        [self deviceInfoJSON]];
+    [self.webView evaluateJavaScript:js completionHandler:nil];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -53,6 +65,17 @@
     self.webView.opaque = NO;
     self.webView.backgroundColor = [UIColor blackColor];
     self.webView.scrollView.backgroundColor = [UIColor blackColor];
+    // Feel like a native app, not a website: no bounce, no pinch zoom,
+    // no scroll indicators, no link preview / callout.
+    self.webView.scrollView.bounces = NO;
+    self.webView.scrollView.alwaysBounceVertical = NO;
+    self.webView.scrollView.alwaysBounceHorizontal = NO;
+    self.webView.scrollView.showsVerticalScrollIndicator = NO;
+    self.webView.scrollView.showsHorizontalScrollIndicator = NO;
+    self.webView.scrollView.pinchGestureRecognizer.enabled = NO;
+    if (@available(iOS 13.0, *)) {
+        self.webView.allowsLinkPreview = NO;
+    }
     self.webView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.view addSubview:self.webView];
 }
@@ -105,6 +128,8 @@
         [view removeFromSuperview];
         self.introPlayer = nil;
         self.introLayer = nil;
+        // kickHeaderVideo: start header background automatically, no tap.
+        [self pushFreshDeviceInfo];
     }];
 }
 
