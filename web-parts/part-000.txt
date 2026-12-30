@@ -2005,18 +2005,71 @@
   updateCount();
 
   /* activation: sound + short animation, then open the game.
-     The sound plays only here, on the ACTIVATION tap. */
+     The sound plays only here, once per ACTIVATION tap, before
+     Free Fire opens. In the IPA the native shell plays
+     assets/activation.m4a itself with AVAudioPlayer when it
+     receives the "playActivation" message — web audio alone is
+     not reliable inside the shell. The web <audio> element is
+     kept as the preview fallback and is unlocked on the first
+     touch so the tap itself never waits on decoding. */
   var activationAudio = $("activationAudio");
-  function preloadActivationSound(){
-    try{ if (activationAudio) activationAudio.load(); }catch(e){}
+  var activationSoundToken = 0, activationAudioUnlocked = false;
+  if (activationAudio){
+    try{
+      activationAudio.preload = "auto";
+      activationAudio.volume = 1;
+      activationAudio.load();
+    }catch(e){}
   }
-  document.addEventListener("touchstart", preloadActivationSound,
+  function unlockActivationSound(){
+    if (activationAudioUnlocked || !activationAudio) return;
+    activationAudioUnlocked = true;
+    try{
+      activationAudio.load();
+      activationAudio.muted = true;
+      var token = activationSoundToken;
+      var pr = activationAudio.play();
+      var done = function(){
+        /* If the first touch WAS the ACTIVATION tap, the real
+           sound has already started (token moved on): never
+           pause or rewind it from here. */
+        if (token === activationSoundToken){
+          try{
+            activationAudio.pause();
+            activationAudio.currentTime = 0;
+          }catch(e){}
+        }
+        try{
+          activationAudio.muted = false;
+          activationAudio.volume = 1;
+        }catch(e){}
+      };
+      if (pr && pr.then) pr.then(done, done);
+      else done();
+    }catch(e){
+      try{ activationAudio.muted = false; activationAudio.volume = 1; }
+      catch(_){}
+    }
+  }
+  document.addEventListener("touchstart", unlockActivationSound,
     { passive:true, once:true });
-  document.addEventListener("pointerdown", preloadActivationSound,
+  document.addEventListener("pointerdown", unlockActivationSound,
     { passive:true, once:true });
   function playActivationSound(){
+    activationSoundToken++;
+    activationAudioUnlocked = true;
+    /* Native shell first, immediately on the tap. */
+    try{
+      var h = window.webkit && window.webkit.messageHandlers &&
+              window.webkit.messageHandlers.playActivation;
+      if (h && h.postMessage)
+        h.postMessage({ play:true, src:"assets/activation.m4a" });
+    }catch(e){}
+    /* Web audio fallback (preview). */
     if (!activationAudio) return;
     try{
+      activationAudio.muted = false;
+      activationAudio.volume = 1;
       activationAudio.currentTime = 0;
       var pr = activationAudio.play();
       if (pr && pr.catch) pr.catch(function(){});
@@ -2037,7 +2090,9 @@
   }
   /* Back from Free Fire: cancel any leftover activation timers,
      restore the ACTIVATION button and Optimize exactly as they
-     were, and restart the moving background right away. */
+     were, and restart the moving background right away.
+     Deliberately does NOT pause, rewind or cancel the
+     activation sound — it must always play out in full. */
   function cleanupActivationOnReturn(){
     activationReturnPending = false;
     activationTimers.forEach(function(t){ clearTimeout(t); });
@@ -2086,9 +2141,11 @@
   startBtn.addEventListener("click", function(){
     if (activating) return;
     activating = true;
+    /* Sound first, immediately on the tap — once per tap, well
+       before Free Fire opens. */
+    playActivationSound();
     activationReturnPending = true;
     resumeBackground(false);
-    playActivationSound();
     toast.classList.remove("show");
     clearTimeout(toastTimer);
     var schemes = gameVersion === "max"

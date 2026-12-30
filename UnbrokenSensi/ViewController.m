@@ -9,6 +9,7 @@
 @property (nonatomic, strong) AVPlayerLayer *introLayer;
 @property (nonatomic, strong) UIView *introView;
 @property (nonatomic, strong) AVPlayer *headerPlayer;
+@property (nonatomic, strong) AVAudioPlayer *activationPlayer;
 @property (nonatomic, strong) AVPlayerLayer *headerLayer;
 @property (nonatomic, assign) CGFloat headerHeight;
 @end
@@ -65,6 +66,7 @@
     [ucc addScriptMessageHandler:self name:@"deviceInfo"];
     [ucc addScriptMessageHandler:self name:@"openFreeFire"];
     [ucc addScriptMessageHandler:self name:@"headerVideo"];
+    [ucc addScriptMessageHandler:self name:@"playActivation"];
     config.userContentController = ucc;
     config.allowsInlineMediaPlayback = YES;
     if (@available(iOS 10.0, *)) {
@@ -236,10 +238,25 @@
                 if (vis.boolValue) [self.headerPlayer play]; else [self.headerPlayer pause];
             }
         }
+    } else if ([message.name isEqualToString:@"playActivation"]) {
+        [self playActivationSound];
     } else if ([message.name isEqualToString:@"openFreeFire"]) {
         NSString *variant = [message.body isKindOfClass:[NSString class]] ? message.body : @"";
         [self openFreeFireVariant:variant];
     }
+}
+
+- (void)playActivationSound {
+    NSString *wwwPath = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
+    NSString *path = [wwwPath stringByAppendingPathComponent:@"assets/activation.m4a"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) return;
+    NSError *err = nil;
+    [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
+    [[AVAudioSession sharedInstance] setActive:YES error:nil];
+    self.activationPlayer = [[AVAudioPlayer alloc] initWithContentsOfURL:[NSURL fileURLWithPath:path] error:&err];
+    self.activationPlayer.volume = 1.0;
+    [self.activationPlayer prepareToPlay];
+    [self.activationPlayer play];
 }
 
 - (void)openFreeFireVariant:(NSString *)variant {
