@@ -31,6 +31,11 @@
 }
 
 - (void)pushFreshDeviceInfo {
+    // resumeHeaderAfterReturn: background animation must keep working
+    // after ACTIVATION opens Free Fire and the user comes back.
+    if (self.headerPlayer && !self.headerLayer.hidden) {
+        [self.headerPlayer play];
+    }
     NSString *js = [NSString stringWithFormat:
         @"window.UnbrokenDevice = %@; if (window.onDeviceInfo) window.onDeviceInfo(window.UnbrokenDevice);"
          "document.querySelectorAll('video').forEach(function(v){ v.muted = true; var p = v.play(); if (p) p.catch(function(){}); });",

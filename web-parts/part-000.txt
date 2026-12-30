@@ -194,8 +194,18 @@
     background:#120b26; color:var(--muted); text-align:start;
     font-family:Rajdhani,sans-serif; font-size:15px; font-weight:700; letter-spacing:.02em; }
   .catchip svg{ width:19px; height:19px; flex:0 0 auto; }
+  .catchip{ position:relative; overflow:hidden; }
   .catchip.sel{ background:linear-gradient(120deg,#7b2ff7,#a855f7);
-    border-color:#c084ff; color:#fff; animation:selPop .38s cubic-bezier(.22,1.5,.36,1) both; }
+    border-color:#c084ff; color:#fff;
+    box-shadow:0 6px 18px rgba(139,61,255,.45),inset 0 1px 0 rgba(255,255,255,.28);
+    animation:selPop .42s cubic-bezier(.22,1.5,.36,1) both; }
+  .catchip.sel::after,.gamesel button.sel::after{ content:""; position:absolute;
+    top:-30%; bottom:-30%; left:0; width:42%; pointer-events:none; opacity:0;
+    transform:translateX(-170%) skewX(-18deg);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.38),transparent);
+    animation:chipShine .8s ease .05s both; }
+  @keyframes chipShine{ 0%{ opacity:0; transform:translateX(-170%) skewX(-18deg); }
+    25%{ opacity:1; } 100%{ opacity:0; transform:translateX(320%) skewX(-18deg); } }
   @keyframes selPop{ 0%{ transform:scale(.94); } 55%{ transform:scale(1.045); }
     100%{ transform:scale(1); } }
 
@@ -210,23 +220,30 @@
   .gamecheck .ring{ width:30px; height:30px; border-radius:50%;
     border:2px solid var(--green); display:flex; align-items:center; justify-content:center; }
   .gamesel{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; }
-  .gamesel button{ min-height:44px; border-radius:12px; border:1.5px solid var(--line);
+  .gamesel button{ position:relative; overflow:hidden; min-height:44px; border-radius:12px; border:1.5px solid var(--line);
     background:#120b26; color:var(--muted); font-family:Rajdhani,sans-serif;
     font-size:15.5px; font-weight:700; letter-spacing:.08em; }
-  .gamesel button.sel{ background:var(--purple); border-color:var(--purple2); color:#fff; animation:selPop .38s cubic-bezier(.22,1.5,.36,1) both; }
+  .gamesel button.sel{ background:linear-gradient(120deg,#7b2ff7,#a855f7); border-color:#c084ff; color:#fff;
+    box-shadow:0 6px 18px rgba(139,61,255,.45),inset 0 1px 0 rgba(255,255,255,.28);
+    animation:selPop .42s cubic-bezier(.22,1.5,.36,1) both; }
 
   /* ready profiles with FPS / Battery / Cool bars */
   .profilegrid{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-  .profilecard{ text-align:start; border-radius:16px; border:1.5px solid #2c1c52;
+  .profilecard{ position:relative; overflow:hidden; text-align:start; border-radius:16px; border:1.5px solid #2c1c52;
     background:#120b26; color:#fff; padding:13px 12px 12px; min-width:0;
     transition:border-color .2s ease,background .2s ease; }
   .profilecard .pname{ font-family:Rajdhani,sans-serif; font-size:15.5px;
     font-weight:700; letter-spacing:.02em; line-height:1.12;
     overflow-wrap:anywhere; }
   .profilecard .ptag{ font-size:11px; color:var(--muted); line-height:1.4; margin:2px 0 10px; }
-  .profilecard.sel{ border-color:var(--purple2);
-    background:linear-gradient(160deg,#3a1c78 0%,#1d1145 70%);
-    animation:selPop .42s cubic-bezier(.22,1.5,.36,1) both; }
+  .profilecard.sel{ border-color:#c084ff;
+    background:linear-gradient(160deg,#46238c 0%,#241254 70%);
+    box-shadow:0 10px 24px rgba(139,61,255,.5),inset 0 1px 0 rgba(255,255,255,.22);
+    animation:selPop .46s cubic-bezier(.22,1.5,.36,1) both; }
+  .profilecard.sel::after{ content:""; position:absolute; inset:0; border-radius:16px;
+    border:1.5px solid rgba(216,180,254,.9); pointer-events:none;
+    animation:glowPulse 2.4s ease-in-out infinite; }
+  .profilecard.sel .pbar .segs i.fill{ background:linear-gradient(90deg,#b26bff,#5cf08a); }
   .pbar{ display:flex; align-items:center; gap:6px; margin-top:5px; }
   .pbar .pk{ flex:0 0 44px; font-size:9px; font-weight:700; letter-spacing:.1em; color:var(--muted2); }
   .pbar .segs{ display:flex; gap:2.5px; flex:1 1 auto; }
@@ -274,31 +291,49 @@
   }
   .optrow:active{ transform:scale(.955); }
   .optrow.hide{ display:none; }
-  .optrow::before{ content:""; position:absolute; top:-30%; bottom:-30%; left:-70%; width:45%;
-    pointer-events:none; transform:skewX(-18deg);
-    background:linear-gradient(90deg,transparent,rgba(216,180,254,.28),transparent); }
-  .optrow.on::before{ animation:cardShine .7s ease calc(var(--sel-d,0ms) + 50ms) both; }
-  @keyframes cardShine{ from{ left:-70%; } to{ left:130%; } }
-  .optrow.on{ border-color:var(--purple2);
-    background:linear-gradient(160deg,#3d1e7d 0%,#241254 55%,#170c38 100%);
-    box-shadow:0 10px 26px rgba(139,61,255,.42);
-    transform:translateY(-2px) scale(1.015); }
+  .optrow::before{ content:""; position:absolute; top:-30%; bottom:-30%; left:0; width:45%;
+    pointer-events:none; opacity:0; transform:translateX(-175%) skewX(-18deg);
+    background:linear-gradient(90deg,transparent,rgba(230,205,255,.42),rgba(255,255,255,.18),transparent); }
+  /* sweep in on selection, then a soft repeat while the card stays
+     ON; transform/opacity only, staggered by --sel-d so a cascade
+     of cards never shines all at once */
+  .optrow.on::before{ animation:cardShine 4.6s ease calc(var(--sel-d,0ms) + 60ms) infinite; }
+  @keyframes cardShine{
+    0%{ opacity:0; transform:translateX(-175%) skewX(-18deg); }
+    6%{ opacity:1; }
+    20%{ opacity:0; transform:translateX(320%) skewX(-18deg); }
+    100%{ opacity:0; transform:translateX(320%) skewX(-18deg); }
+  }
+  .optrow.on{ border-color:#c084ff;
+    background:linear-gradient(160deg,#47238f 0%,#2a1660 55%,#190d3d 100%);
+    box-shadow:0 12px 30px rgba(139,61,255,.55),inset 0 1px 0 rgba(255,255,255,.20);
+    transform:translateY(-3px) scale(1.018); }
   /* selection moment: lift + bounce, staggered via --sel-d when
      SELECT ALL / a profile turns many cards on at once */
   .optrow.just-on{ animation:selectLift .55s cubic-bezier(.22,1.4,.36,1) var(--sel-d,0ms) both; }
   @keyframes selectLift{
-    0%{ transform:scale(.96); }
-    45%{ transform:translateY(-4px) scale(1.03); }
-    72%{ transform:translateY(-1px) scale(1.008); }
-    100%{ transform:translateY(-2px) scale(1.015); }
+    0%{ transform:scale(.94) rotate(-.6deg); }
+    42%{ transform:translateY(-6px) scale(1.045) rotate(.5deg); }
+    68%{ transform:translateY(-1px) scale(1.006) rotate(-.2deg); }
+    86%{ transform:translateY(-4px) scale(1.024); }
+    100%{ transform:translateY(-3px) scale(1.018); }
   }
   .optrow .lbl,.optrow .rowdesc{ transition:color .25s ease,opacity .25s ease; }
   .optrow.on .rowdesc{ color:#d9c9f5; }
   /* animated purple glow ring: opacity only, no shadow animation */
   .optrow::after{ content:""; position:absolute; inset:0; border-radius:20px;
-    border:1.5px solid var(--purple2); opacity:0; pointer-events:none; }
-  .optrow.on::after{ animation:glowPulse 2.2s ease-in-out infinite; }
-  @keyframes glowPulse{ 0%,100%{ opacity:.25; } 50%{ opacity:1; } }
+    border:2px solid #d8b4fe; opacity:0; pointer-events:none;
+    box-shadow:inset 0 0 22px rgba(168,85,247,.55),inset 0 0 4px rgba(216,180,254,.8); }
+  .optrow.on::after{ animation:glowPulse 2.3s ease-in-out calc(var(--sel-d,0ms)) infinite; }
+  @keyframes glowPulse{ 0%,100%{ opacity:.38; } 50%{ opacity:1; } }
+  /* JS adds body.anim-restart for one frame when returning from
+     Free Fire / background, so glow, shine and rings restart
+     cleanly instead of staying frozen mid-animation */
+  body.anim-restart .optrow.on::before,body.anim-restart .optrow.on::after,
+  body.anim-restart .optrow.on .rowicon::before,
+  body.anim-restart .optrow.on .rowicon::after,
+  body.anim-restart .profilecard.sel::after,
+  body.anim-restart #startBtn{ animation:none !important; }
   /* tiny particle burst when a card is switched ON (JS adds .burst) */
   .burst{ position:absolute; top:30px; inset-inline-end:36px; width:0; height:0;
     pointer-events:none; z-index:2; }
@@ -317,8 +352,12 @@
     display:flex; align-items:center; justify-content:center;
     transition:background .25s ease,color .25s ease; }
   .rowicon svg{ width:23px; height:23px; }
-  .optrow.on .rowicon{ background:linear-gradient(145deg,#9333ea,#7b2ff7); color:#fff;
-    animation:iconPop .5s cubic-bezier(.22,1.6,.36,1) var(--sel-d,0ms) both; }
+  .optrow.on .rowicon{ background:linear-gradient(145deg,#a855f7,#7b2ff7); color:#fff;
+    box-shadow:0 6px 18px rgba(147,51,234,.65),inset 0 1px 0 rgba(255,255,255,.35);
+    animation:iconPop .55s cubic-bezier(.22,1.6,.36,1) var(--sel-d,0ms) both; }
+  .rowicon::before{ content:""; position:absolute; inset:-5px; border-radius:17px;
+    border:1.5px solid rgba(92,240,138,.8); opacity:0; pointer-events:none; }
+  .optrow.on .rowicon::before{ animation:ringPulse 2.3s ease-out calc(var(--sel-d,0ms) + 1.15s) infinite; }
   .rowicon::after{ content:""; position:absolute; inset:-5px; border-radius:17px;
     border:1.5px solid rgba(178,107,255,.75); opacity:0; pointer-events:none; }
   .optrow.on .rowicon::after{ animation:ringPulse 2.2s ease-out var(--sel-d,0ms) infinite; }
@@ -328,22 +367,27 @@
     100%{ opacity:0; transform:scale(1.1); }
   }
   @keyframes iconPop{
-    0%{ transform:scale(.7) rotate(-8deg); }
-    55%{ transform:scale(1.18) rotate(4deg); }
-    100%{ transform:scale(1) rotate(0); }
+    0%{ transform:scale(.62) rotate(-12deg); }
+    48%{ transform:scale(1.26) rotate(6deg); }
+    72%{ transform:scale(.94) rotate(-3deg); }
+    100%{ transform:scale(1.08) rotate(0); }
   }
+  .optrow.on .rowicon svg{ filter:drop-shadow(0 0 5px rgba(255,255,255,.55)); }
   .rowtitle{ display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-top:13px; }
   .rowtitle .lbl{ font-size:16.5px; font-weight:800; line-height:1.18; letter-spacing:.01em; }
   .badge{ display:none; font-size:9px; font-weight:800; letter-spacing:.12em;
     padding:2.5px 7px; border-radius:999px; align-items:center; gap:3px; }
   .badge svg{ width:10px; height:10px; }
   .badge svg path{ stroke-dasharray:24; stroke-dashoffset:24; }
-  .optrow.on .badge{ display:inline-flex; background:rgba(46,230,107,.20); color:#5cf08a;
-    animation:badgeIn .4s cubic-bezier(.22,1.4,.36,1) calc(var(--sel-d,0ms) + 60ms) both; }
+  .optrow.on .badge{ display:inline-flex; background:rgba(46,230,107,.24); color:#5cf08a;
+    border:1px solid rgba(92,240,138,.55);
+    box-shadow:0 0 12px rgba(46,230,107,.35);
+    animation:badgeIn .48s cubic-bezier(.22,1.55,.36,1) calc(var(--sel-d,0ms) + 70ms) both; }
   .optrow.on .badge svg path{ animation:checkDraw .45s ease calc(var(--sel-d,0ms) + 140ms) both; }
   @keyframes checkDraw{ to{ stroke-dashoffset:0; } }
-  @keyframes badgeIn{ from{ opacity:0; transform:translateX(-6px) scale(.8); }
-    to{ opacity:1; transform:none; } }
+  @keyframes badgeIn{ 0%{ opacity:0; transform:translateX(-8px) scale(.6); }
+    60%{ opacity:1; transform:translateX(1px) scale(1.14); }
+    100%{ opacity:1; transform:none; } }
   .rowdesc{ font-size:12.5px; color:var(--muted); line-height:1.45; margin-top:5px; }
   .cardfoot{ margin-top:auto; padding-top:9px; display:flex; align-items:center;
     justify-content:space-between; gap:8px; }
@@ -361,11 +405,15 @@
   .switch::after{ content:""; position:absolute; top:3px; left:3px;
     width:23px; height:23px; border-radius:50%; background:#cbbcf0;
     transition:transform .34s cubic-bezier(.34,1.65,.5,1), background .25s ease; }
-  .optrow.on .switch{ background:linear-gradient(90deg,#8b3dff,#b26bff);
-    box-shadow:0 3px 14px rgba(147,51,234,.65); }
+  .optrow.on .switch{ background:linear-gradient(90deg,#8b3dff,#c084ff);
+    box-shadow:0 3px 16px rgba(147,51,234,.8),inset 0 1px 0 rgba(255,255,255,.35);
+    animation:switchPop .5s cubic-bezier(.22,1.6,.36,1) var(--sel-d,0ms) both; }
+  @keyframes switchPop{ 0%{ transform:scale(.88); } 55%{ transform:scale(1.14); }
+    100%{ transform:scale(1); } }
   .optrow.just-on .switch,.optrow.just-on .switch::after{
     transition-delay:var(--sel-d,0ms); }
-  .optrow.on .switch::after{ transform:translateX(21px); background:#fff; }
+  .optrow.on .switch::after{ transform:translateX(21px); background:#fff;
+    box-shadow:0 2px 8px rgba(0,0,0,.35),0 0 10px rgba(216,180,254,.9); }
   .starbtn{ background:none; border:none; padding:3px; color:#5a438f; line-height:0;
     transition:transform .25s cubic-bezier(.34,1.65,.5,1),color .2s ease; }
   .starbtn:active{ transform:scale(1.35) rotate(18deg); }
@@ -390,16 +438,32 @@
   #startBtn{ animation:actIdle 2.6s ease-in-out infinite; }
   @keyframes actIdle{ 0%,100%{ transform:scale(1); } 50%{ transform:scale(1.012); } }
   #startBtn:active{ transform:scale(.985); }
-  #startBtn .fill{ position:absolute; top:0; bottom:0; left:0; width:0%;
-    background:linear-gradient(90deg,rgba(255,255,255,.10),rgba(255,255,255,.38)); pointer-events:none; }
+  #startBtn .fill{ position:absolute; inset:0; width:100%;
+    transform:scaleX(0); transform-origin:left center;
+    background:linear-gradient(90deg,rgba(255,255,255,.08),rgba(92,240,138,.34),rgba(255,255,255,.42));
+    pointer-events:none; }
+  #startBtn::after{ content:""; position:absolute; top:-30%; bottom:-30%; left:0; width:38%;
+    pointer-events:none; opacity:0; transform:translateX(-180%) skewX(-18deg);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent); }
+  #startBtn.activating::after{ animation:chipShine .85s ease .1s infinite; }
+  #startBtn::before{ content:""; position:absolute; inset:0; border-radius:17px;
+    border:2px solid rgba(216,180,254,.95); opacity:0; pointer-events:none; }
+  #startBtn.activating::before{ animation:actRing .9s ease-out infinite; }
+  @keyframes actRing{ 0%{ opacity:.95; transform:scale(1); }
+    100%{ opacity:0; transform:scale(1.045,1.14); } }
+  #startBtn.activated .fill{ transform:scaleX(1); }
   #startBtn .btncontent{ position:relative; z-index:1; display:flex; align-items:center; gap:11px; }
   #startBtn .big{ font-family:Rajdhani,sans-serif; font-size:25px; font-weight:700;
     letter-spacing:.18em; line-height:1; }
   #startSub{ text-align:center; font-size:12.5px; font-weight:600;
     color:var(--muted); margin-top:8px; }
   #startBtn.activating{ animation:actPulse .55s ease-in-out infinite alternate; }
-  #startBtn.activating .fill{ width:100%; transition:width 1.35s linear; }
-  #startBtn.activated{ background:linear-gradient(100deg,#6d28d9,#8b3dff); }
+  #startBtn.activating .fill{ transform:scaleX(1); transition:transform 1.35s cubic-bezier(.22,1,.36,1); }
+  #startBtn.activating .btncontent{ animation:actContent .45s ease-in-out infinite alternate; }
+  @keyframes actContent{ from{ transform:scale(1); } to{ transform:scale(1.045); } }
+  #startBtn.activated{ background:linear-gradient(100deg,#6d28d9,#8b3dff);
+    animation:selPop .46s cubic-bezier(.22,1.55,.36,1) both;
+    box-shadow:0 10px 34px rgba(46,230,107,.45),0 8px 26px rgba(147,51,234,.55); }
   @keyframes actPulse{
     from{ box-shadow:0 8px 22px rgba(147,51,234,.45); transform:scale(1); }
     to{ box-shadow:0 8px 40px rgba(168,85,247,.8); transform:scale(1.015); }
@@ -458,9 +522,15 @@
   html[dir="rtl"] *{ letter-spacing:0 !important; }
   html[dir="rtl"] .globemenu{ transform-origin:top left; }
   html[dir="rtl"] .herotitle{ direction:ltr; text-align:right; }
-  html[dir="rtl"] .optrow::before{ left:auto; right:-70%; }
+  html[dir="rtl"] .optrow::before{ left:auto; right:0; transform:translateX(175%) skewX(18deg); }
   html[dir="rtl"] .optrow.on::before{ animation-name:cardShineRtl; }
-  @keyframes cardShineRtl{ from{ right:-70%; } to{ right:130%; } }
+  @keyframes cardShineRtl{
+    0%{ opacity:0; transform:translateX(175%) skewX(18deg); }
+    6%{ opacity:1; }
+    20%{ opacity:0; transform:translateX(-320%) skewX(18deg); }
+    100%{ opacity:0; transform:translateX(-320%) skewX(18deg); }
+  }
+  html[dir="rtl"] #startBtn .fill{ transform-origin:right center; }
   html[dir="rtl"] .pbar .pk{ flex-basis:52px; }
   html[dir="rtl"] .storage .k,html[dir="rtl"] .seclabel{ text-transform:none; }
 
@@ -469,7 +539,7 @@
     .optrow.on .rowicon,.optrow.on::before,.optrow.on .badge,.tab.active svg,
     body.entered .herotitle,body.entered .herosub,body.entered .readypill,
     body.entered .devicecard,body.entered .searchbar,body.entered .catgrid,
-    .burst i,.optrow.just-on,.optrow.on .rowicon::after,.optrow.on .badge svg path,.catchip.sel,.gamesel button.sel,.profilecard.sel{ animation:none; }
+    .burst i,.optrow.just-on,.optrow.on .rowicon::after,.optrow.on .rowicon::before,.optrow.on .badge svg path,.catchip.sel,.gamesel button.sel,.profilecard.sel,.profilecard.sel::after,.catchip.sel::after,.gamesel button.sel::after,.optrow.on .switch,#startBtn.activating::after,#startBtn.activating::before,#startBtn.activating .btncontent,#startBtn.activated{ animation:none; }
     .optrow.in{ animation:none; } .optrow:active,.optrow.on{ transform:none; } .badge svg path{ stroke-dashoffset:0; }
     #startBtn:active{ transform:none; }
   }
@@ -885,8 +955,11 @@
   function reportHeaderHeight(){
     if (heroEl) postHeader({ height: heroEl.offsetHeight });
   }
+  function optimizeVisible(){
+    return $("optimizeView").style.display !== "none";
+  }
   function reportHeaderVisible(){
-    postHeader({ visible: $("optimizeView").style.display !== "none" });
+    postHeader({ visible: optimizeVisible() });
   }
   function syncNativeHeader(){
     var on = nativeHeaderFlag();
@@ -926,6 +999,58 @@
   }
   function playHero(){ if (heroWanted()) tryPlay(heroVideo); }
   function pauseHero(){ try{ if (heroVideo) heroVideo.pause(); }catch(e){} }
+  /* Returning from Free Fire / background: the moving background
+     must be running again immediately, never a frozen frame.
+     Every return path (pageshow, visibilitychange visible, focus,
+     resume, after ACTIVATION) funnels into resumeBackground():
+     it re-requests the native header visible+play from the shell
+     (AVPlayerLayer below the web view), resumes the web video in
+     preview, and restarts the ACTIVE card animations cleanly.
+     Bursts of return events are de-duplicated so the shell is
+     never spammed. Going to Free Fire never posts visible:false
+     and never stops the header permanently. */
+  var wasHidden = false, activationReturnPending = false;
+  var lastResumeAt = 0, resumeTimers = [], animRestartTimer = null;
+  function requestHeaderPlay(){
+    if (!entered) return;
+    syncNativeHeader();
+    var vis = optimizeVisible();
+    postHeader({ visible: vis, play: vis, resume: vis,
+                 height: heroEl ? heroEl.offsetHeight : 0 });
+    if (vis) playHero();
+  }
+  function restartActiveAnimations(){
+    if (reduceMotion) return;
+    document.body.classList.add("anim-restart");
+    void document.body.offsetWidth;
+    clearTimeout(animRestartTimer);
+    animRestartTimer = setTimeout(function(){
+      document.body.classList.remove("anim-restart");
+    }, 50);
+  }
+  function resumeBackground(restart){
+    if (!entered) return;
+    wasHidden = false;
+    var now = Date.now();
+    if (now - lastResumeAt < 600){
+      if (restart) restartActiveAnimations();
+      playHero();
+      return;
+    }
+    lastResumeAt = now;
+    requestHeaderPlay();
+    resumeTimers.forEach(function(t){ clearTimeout(t); });
+    resumeTimers = [
+      setTimeout(playHero, 150),
+      setTimeout(requestHeaderPlay, 550),
+      setTimeout(playHero, 1200)
+    ];
+    if (restart) restartActiveAnimations();
+  }
+  function handleReturn(){
+    if (activationReturnPending) cleanupActivationOnReturn();
+    else resumeBackground(true);
+  }
 
   /* Globe button (top of the header, the only header button):
      opens the language menu — English, Português (BR), العربية. */
@@ -975,7 +1100,9 @@
     }, 1000);
   }
   syncNativeHeader();
-  window.addEventListener("UnbrokenDeviceReady", syncNativeHeader);
+  window.addEventListener("UnbrokenDeviceReady", function(){
+    syncNativeHeader(); resumeBackground(false);
+  });
   window.addEventListener("resize", function(){
     syncNativeHeader(); reportHeaderHeight();
   });
@@ -990,8 +1117,12 @@
   document.addEventListener("DOMContentLoaded", function(){
     syncNativeHeader(); reportHeaderHeight(); playHero();
   });
-  window.addEventListener("pageshow", playHero);
-  window.addEventListener("focus", playHero);
+  window.addEventListener("pageshow", handleReturn);
+  window.addEventListener("focus", function(){
+    if (wasHidden || activationReturnPending) handleReturn();
+    else resumeBackground(false);
+  });
+  document.addEventListener("resume", handleReturn);
   /* first touch anywhere (not on the video) also retries playback */
   ["touchstart","pointerdown"].forEach(function(ev){
     document.addEventListener(ev, function(){
@@ -999,7 +1130,16 @@
     }, { passive:true });
   });
   document.addEventListener("visibilitychange", function(){
-    if (document.hidden) pauseHero(); else playHero();
+    if (document.hidden){
+      wasHidden = true;
+      /* Leaving for Free Fire: do NOT post visible:false and do
+         not stop the header for good. The web video only pauses
+         while hidden (the OS does this anyway) and resumes on
+         return; the native player is re-requested visible+play. */
+      if (!activationReturnPending) pauseHero();
+    } else {
+      handleReturn();
+    }
   });
 
   /* Entrance: plays in full, no SKIP, then moves to Optimize on
@@ -1032,7 +1172,7 @@
       setTimeout(function(){ intro.style.display = "none"; try{ introVideo.pause(); }catch(e){} }, 650);
     }
     syncNativeHeader(); reportHeaderHeight(); reportHeaderVisible();
-    playHero();
+    resumeBackground(true);
     [400, 1200, 2500].forEach(function(t){ setTimeout(playHero, t); });
     setTimeout(function(){ requestDeviceInfo(); }, 60);
   }
@@ -1557,6 +1697,7 @@
       row.el.classList.remove("just-on");
       void row.el.offsetWidth;
       row.el.classList.add("just-on");
+      burst(row, delayMs || 0);
       clearTimeout(row.justTimer);
       row.justTimer = setTimeout(function(){
         row.el.classList.remove("just-on");
@@ -1566,26 +1707,28 @@
       row.el.style.setProperty("--sel-d", "0ms");
     }
   }
-  function burst(row){
+  function burst(row, delayMs){
     if (reduceMotion) return;
+    var delay = delayMs || 0;
     var b = document.createElement("span");
     b.className = "burst";
     b.setAttribute("aria-hidden","true");
-    for (var i = 0; i < 7; i++){
+    for (var i = 0; i < 8; i++){
       var dot = document.createElement("i");
-      var ang = (i / 7) * Math.PI * 2 + 0.4;
-      var dist = 26 + (i % 3) * 9;
+      var ang = (i / 8) * Math.PI * 2 + 0.4;
+      var dist = 28 + (i % 3) * 10;
       dot.style.setProperty("--dx", Math.round(Math.cos(ang) * dist) + "px");
       dot.style.setProperty("--dy", Math.round(Math.sin(ang) * dist) + "px");
+      dot.style.animationDelay = delay + "ms";
       b.appendChild(dot);
     }
     row.el.appendChild(b);
-    setTimeout(function(){ if (b.parentNode) b.parentNode.removeChild(b); }, 700);
+    setTimeout(function(){ if (b.parentNode) b.parentNode.removeChild(b); },
+               750 + delay);
   }
   function toggleRow(row){
     var on = !row.el.classList.contains("on");
     setRowOn(row, on);
-    if (on) burst(row);
     setProfile(null);
     updateCount();
     renderFavorites();
@@ -1795,7 +1938,7 @@
       var wanted = pr[4], stagger = 0;
       rowEls.forEach(function(row){
         var on = !wanted || wanted.indexOf(row.name) !== -1;
-        setRowOn(row, on, on ? Math.min(stagger++ * 40, 480) : 0);
+        setRowOn(row, on, on ? Math.min(stagger++ * 55, 550) : 0);
       });
     });
     updateCount();
@@ -1853,7 +1996,7 @@
   $("allBtn").addEventListener("click", function(){
     var turnOn = selectedCount() !== TOTAL, stagger = 0;
     rowEls.forEach(function(row){
-      setRowOn(row, turnOn, turnOn ? Math.min(stagger++ * 40, 640) : 0);
+      setRowOn(row, turnOn, turnOn ? Math.min(stagger++ * 45, 700) : 0);
     });
     setProfile(null);
     updateCount();
@@ -1884,7 +2027,7 @@
   var PLAY_ICON = '<svg width="26" height="26" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z"/></svg>';
   var SPIN_ICON = '<svg class="spin" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/></svg>';
   var CHECK_ICON = '<svg class="pop" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>';
-  var activationState = "idle";
+  var activationState = "idle", activationTimers = [];
   function resetActivation(){
     activating = false; activationState = "idle";
     startBtn.classList.remove("activating","activated");
@@ -1892,22 +2035,47 @@
     startIcon.innerHTML = PLAY_ICON;
     updateCount();
   }
+  /* Back from Free Fire: cancel any leftover activation timers,
+     restore the ACTIVATION button and Optimize exactly as they
+     were, and restart the moving background right away. */
+  function cleanupActivationOnReturn(){
+    activationReturnPending = false;
+    activationTimers.forEach(function(t){ clearTimeout(t); });
+    activationTimers = [];
+    clearTimeout(toastTimer);
+    toast.classList.remove("show");
+    resetActivation();
+    lastResumeAt = 0;
+    resumeBackground(true);
+  }
   function openGame(schemes){
+    activationReturnPending = true;
+    /* Keep the background alive right up to leaving: re-request
+       header visible+play, never pause or hide it permanently. */
+    resumeBackground(false);
     var left = false;
     function onHide(){ if (document.hidden) left = true; }
     document.addEventListener("visibilitychange", onHide);
     var i = 0;
     function attempt(){
+      if (!activationReturnPending){
+        document.removeEventListener("visibilitychange", onHide);
+        return;
+      }
       if (left || document.hidden){
         document.removeEventListener("visibilitychange", onHide);
-        setTimeout(resetActivation, 600);
+        /* In Free Fire now. Timers are suspended there; the
+           return handlers run cleanupActivationOnReturn() the
+           moment the user comes back. */
         return;
       }
       if (i >= schemes.length){
         document.removeEventListener("visibilitychange", onHide);
+        activationReturnPending = false;
         toast.textContent = t("toastFail");
         toast.classList.add("show");
         resetActivation();
+        resumeBackground(false);
         return;
       }
       window.location.href = schemes[i++];
@@ -1918,6 +2086,8 @@
   startBtn.addEventListener("click", function(){
     if (activating) return;
     activating = true;
+    activationReturnPending = true;
+    resumeBackground(false);
     playActivationSound();
     toast.classList.remove("show");
     clearTimeout(toastTimer);
@@ -1931,14 +2101,15 @@
     $("startSub").textContent = tpl(t("activatingSub"),
       { game: gameLabel(), n: selectedCount() });
     requestAnimationFrame(function(){ startBtn.classList.add("activating"); });
-    setTimeout(function(){
+    activationTimers.push(setTimeout(function(){
       startBtn.classList.remove("activating");
       startBtn.classList.add("activated");
       activationState = "activated";
       startIcon.innerHTML = CHECK_ICON;
       startBig.textContent = t("activated");
-      setTimeout(function(){ openGame(schemes); }, 450);
-    }, 1400);
+      resumeBackground(false);
+      activationTimers.push(setTimeout(function(){ openGame(schemes); }, 450));
+    }, 1400));
   });
 
   /* bottom tabs */
@@ -1976,7 +2147,8 @@
     if (i === 0){
       $("optimizeView").style.display = "";
       $("placeholder").classList.remove("show");
-      playHero();
+      lastResumeAt = 0;
+      resumeBackground(true);
     } else {
       pauseHero();
       $("optimizeView").style.display = "none";
