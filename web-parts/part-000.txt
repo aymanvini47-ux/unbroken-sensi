@@ -458,7 +458,10 @@
   #startSub{ text-align:center; font-size:12.5px; font-weight:600;
     color:var(--muted); margin-top:8px; }
   #startBtn.activating{ animation:actPulse .55s ease-in-out infinite alternate; }
-  #startBtn.activating .fill{ transform:scaleX(1); transition:transform 1.35s cubic-bezier(.22,1,.36,1); }
+  /* fill charges over ~2.05s, in step with the 2.31s activation
+     sound: check at ~2.05s, Free Fire opens only at ~2.5s,
+     after the sound has played out in full */
+  #startBtn.activating .fill{ transform:scaleX(1); transition:transform 2.05s cubic-bezier(.22,1,.36,1); }
   #startBtn.activating .btncontent{ animation:actContent .45s ease-in-out infinite alternate; }
   @keyframes actContent{ from{ transform:scale(1); } to{ transform:scale(1.045); } }
   #startBtn.activated{ background:linear-gradient(100deg,#6d28d9,#8b3dff);
@@ -2004,14 +2007,24 @@
   });
   updateCount();
 
-  /* activation: sound + short animation, then open the game.
-     The sound plays only here, once per ACTIVATION tap, before
-     Free Fire opens. In the IPA the native shell plays
-     assets/activation.m4a itself with AVAudioPlayer when it
-     receives the "playActivation" message — web audio alone is
-     not reliable inside the shell. The web <audio> element is
-     kept as the preview fallback and is unlocked on the first
-     touch so the tap itself never waits on decoding. */
+  /* activation: sound + animation, then open the game — ONLY
+     after the sound has finished. assets/activation.m4a is
+     2.31s long; opening Free Fire sooner backgrounds this app
+     and iOS cuts the sound off mid-word (the old 1.4s + 0.45s
+     timeline opened the game at 1.85s, so only the first part
+     was heard). Timeline from the tap: sound starts at 0,
+     ACTIVATED check at 2.05s, Free Fire opens at 2.5s — the
+     full sound plus a small tail buffer. In the IPA the
+     native shell plays the file itself with AVAudioPlayer on
+     the "playActivation" message (web audio alone is not
+     reliable inside the shell) and must likewise delay
+     openFreeFire until the sound ends; durationMs/openAfterMs
+     are passed along for that safeguard. The web <audio>
+     element is the preview fallback ONLY — never played on
+     top of the native sound, which would double/echo it. */
+  var ACTIVATION_SOUND_MS = 2313;
+  var ACTIVATION_CHECK_MS = 2050;
+  var ACTIVATION_OPEN_MS = 2500;
   var activationAudio = $("activationAudio");
   var activationSoundToken = 0, activationAudioUnlocked = false;
   if (activationAudio){
@@ -2021,9 +2034,19 @@
       activationAudio.load();
     }catch(e){}
   }
+  function nativeActivationHandler(){
+    try{
+      var h = window.webkit && window.webkit.messageHandlers &&
+              window.webkit.messageHandlers.playActivation;
+      return (h && h.postMessage) ? h : null;
+    }catch(e){ return null; }
+  }
   function unlockActivationSound(){
     if (activationAudioUnlocked || !activationAudio) return;
     activationAudioUnlocked = true;
+    /* In the IPA the native shell owns the sound: never start
+       the web copy, not even muted, so the two can't overlap. */
+    if (nativeActivationHandler()) return;
     try{
       activationAudio.load();
       activationAudio.muted = true;
@@ -2058,14 +2081,19 @@
   function playActivationSound(){
     activationSoundToken++;
     activationAudioUnlocked = true;
-    /* Native shell first, immediately on the tap. */
-    try{
-      var h = window.webkit && window.webkit.messageHandlers &&
-              window.webkit.messageHandlers.playActivation;
-      if (h && h.postMessage)
-        h.postMessage({ play:true, src:"assets/activation.m4a" });
-    }catch(e){}
-    /* Web audio fallback (preview). */
+    /* Native shell immediately on the tap; it plays the full
+       2.31s and delays opening Free Fire until it ends. The
+       web copy stays silent here so the sound never doubles. */
+    var h = nativeActivationHandler();
+    if (h){
+      try{
+        h.postMessage({ play:true, src:"assets/activation.m4a",
+          durationMs:ACTIVATION_SOUND_MS,
+          openAfterMs:ACTIVATION_OPEN_MS });
+      }catch(e){}
+      return;
+    }
+    /* Web audio fallback (preview only, no native shell). */
     if (!activationAudio) return;
     try{
       activationAudio.muted = false;
@@ -2139,11 +2167,14 @@
     attempt();
   }
   startBtn.addEventListener("click", function(){
-    if (activating) return;
+    /* double-tap guard: one sound, one opening, per activation */
+    if (activating || activationState !== "idle") return;
     activating = true;
-    /* Sound first, immediately on the tap — once per tap, well
-       before Free Fire opens. */
+    /* Sound first, immediately on the tap — once per tap. It
+       then plays out in full (2.31s) before anything opens
+       Free Fire; nothing below pauses or rewinds it. */
     playActivationSound();
+    var soundToken = activationSoundToken;
     activationReturnPending = true;
     resumeBackground(false);
     toast.classList.remove("show");
@@ -2158,6 +2189,9 @@
     $("startSub").textContent = tpl(t("activatingSub"),
       { game: gameLabel(), n: selectedCount() });
     requestAnimationFrame(function(){ startBtn.classList.add("activating"); });
+    /* Charging animation runs while the sound plays; the check
+       lands near its end, and Free Fire opens only after the
+       full 2.31s sound (+ tail buffer) — never mid-sound. */
     activationTimers.push(setTimeout(function(){
       startBtn.classList.remove("activating");
       startBtn.classList.add("activated");
@@ -2165,8 +2199,31 @@
       startIcon.innerHTML = CHECK_ICON;
       startBig.textContent = t("activated");
       resumeBackground(false);
-      activationTimers.push(setTimeout(function(){ openGame(schemes); }, 450));
-    }, 1400));
+    }, ACTIVATION_CHECK_MS));
+    activationTimers.push(setTimeout(function(){
+      var opened = false;
+      function doOpen(){
+        if (opened) return;
+        /* A return-cleanup in the meantime cancels the opening
+           (but never pauses the sound itself). */
+        if (soundToken !== activationSoundToken || !activating) return;
+        opened = true;
+        openGame(schemes);
+      }
+      /* Web fallback: if decoding started late and the sound is
+         still playing, wait for its real end (capped, so the
+         game still opens if "ended" never fires). The native
+         sound is covered by the 2.5s delay itself. */
+      if (!nativeActivationHandler() && activationAudio &&
+          !activationAudio.paused && !activationAudio.ended &&
+          isFinite(activationAudio.duration) &&
+          activationAudio.currentTime < activationAudio.duration - 0.05){
+        activationAudio.addEventListener("ended", doOpen, { once:true });
+        activationTimers.push(setTimeout(doOpen, 900));
+      } else {
+        doOpen();
+      }
+    }, ACTIVATION_OPEN_MS));
   });
 
   /* bottom tabs */

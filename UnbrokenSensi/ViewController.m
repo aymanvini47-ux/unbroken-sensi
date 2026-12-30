@@ -260,6 +260,16 @@
 }
 
 - (void)openFreeFireVariant:(NSString *)variant {
+    // Let the ACTIVATION sound finish fully before leaving to Free Fire.
+    if (self.activationPlayer.isPlaying) {
+        NSTimeInterval soundRemaining = self.activationPlayer.duration - self.activationPlayer.currentTime + 0.15;
+        if (soundRemaining > 0.05 && soundRemaining < 4.0) {
+            NSString *v = [variant copy];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(soundRemaining * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{ [self openFreeFireVariant:v]; });
+            return;
+        }
+    }
     BOOL maxFirst = [variant.lowercaseString containsString:@"max"];
     NSArray<NSString *> *schemes = maxFirst ? @[@"freefiremax://", @"freefire://"]
                                             : @[@"freefire://", @"freefiremax://"];
