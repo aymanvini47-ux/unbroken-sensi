@@ -8,6 +8,9 @@
 @property (nonatomic, strong) AVPlayer *introPlayer;
 @property (nonatomic, strong) AVPlayerLayer *introLayer;
 @property (nonatomic, strong) UIView *introView;
+@property (nonatomic, strong) AVPlayer *headerPlayer;
+@property (nonatomic, strong) AVPlayerLayer *headerLayer;
+@property (nonatomic, assign) CGFloat headerHeight;
 @end
 
 @implementation ViewController
@@ -16,6 +19,7 @@
     [super viewDidLoad];
     self.view.backgroundColor = [UIColor blackColor];
     [self setupWebView];
+    [self setupHeaderVideo];
     [self loadApp];
     // Play the entrance animation natively (WKWebView video was static/glitchy
     // on iPhone 7 Plus). The page skips its web intro via nativeIntroPlayed.
@@ -37,6 +41,7 @@
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     self.webView.frame = self.view.bounds;
+    [self layoutHeaderVideo];
 }
 
 #pragma mark - Web view
@@ -54,6 +59,7 @@
     [ucc addUserScript:script];
     [ucc addScriptMessageHandler:self name:@"deviceInfo"];
     [ucc addScriptMessageHandler:self name:@"openFreeFire"];
+    [ucc addScriptMessageHandler:self name:@"headerVideo"];
     config.userContentController = ucc;
     config.allowsInlineMediaPlayback = YES;
     if (@available(iOS 10.0, *)) {
@@ -63,8 +69,8 @@
     self.webView = [[WKWebView alloc] initWithFrame:self.view.bounds configuration:config];
     self.webView.navigationDelegate = self;
     self.webView.opaque = NO;
-    self.webView.backgroundColor = [UIColor blackColor];
-    self.webView.scrollView.backgroundColor = [UIColor blackColor];
+    self.webView.backgroundColor = [UIColor clearColor];
+    self.webView.scrollView.backgroundColor = [UIColor clearColor];
     // Feel like a native app, not a website: no bounce, no pinch zoom,
     // no scroll indicators, no link preview / callout.
     self.webView.scrollView.bounces = NO;
@@ -88,6 +94,39 @@
     [self.webView loadFileURL:indexURL allowingReadAccessToURL:wwwURL];
 }
 
+
+
+#pragma mark - Native header background video (no web play button)
+
+- (void)setupHeaderVideo {
+    NSString *wwwPath = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
+    NSString *path = [wwwPath stringByAppendingPathComponent:@"assets/header-yuta.mp4"];
+    if (![[NSFileManager defaultManager] fileExistsAtPath:path]) return;
+    self.headerHeight = 320;
+    AVPlayerItem *item = [AVPlayerItem playerItemWithURL:[NSURL fileURLWithPath:path]];
+    self.headerPlayer = [AVPlayer playerWithPlayerItem:item];
+    self.headerPlayer.muted = YES;
+    self.headerPlayer.actionAtItemEnd = AVPlayerActionAtItemEndNone;
+    [[NSNotificationCenter defaultCenter] addObserver:self
+        selector:@selector(headerVideoLoop:)
+        name:AVPlayerItemDidPlayToEndTimeNotification object:item];
+    self.headerLayer = [AVPlayerLayer playerLayerWithPlayer:self.headerPlayer];
+    self.headerLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+    self.headerLayer.backgroundColor = [UIColor blackColor].CGColor;
+    [self.view.layer insertSublayer:self.headerLayer atIndex:0];
+    [self layoutHeaderVideo];
+    [self.headerPlayer play];
+}
+
+- (void)headerVideoLoop:(NSNotification *)note {
+    [self.headerPlayer seekToTime:kCMTimeZero];
+    [self.headerPlayer play];
+}
+
+- (void)layoutHeaderVideo {
+    CGFloat h = self.headerHeight > 0 ? self.headerHeight : 320;
+    self.headerLayer.frame = CGRectMake(0, 0, self.view.bounds.size.width, h);
+}
 
 #pragma mark - Native entrance animation
 
@@ -159,7 +198,8 @@
         @"totalBytes": @(total),
         @"freeBytes": @(freeSpace),
         @"usedBytes": @(used),
-        @"nativeIntroPlayed": @YES
+        @"nativeIntroPlayed": @YES,
+        @"nativeHeaderVideo": @YES
     };
 }
 
@@ -181,6 +221,16 @@
             @"window.UnbrokenDevice = %@; if (window.onDeviceInfo) window.onDeviceInfo(window.UnbrokenDevice);",
             [self deviceInfoJSON]];
         [self.webView evaluateJavaScript:js completionHandler:nil];
+    } else if ([message.name isEqualToString:@"headerVideo"]) {
+        if ([message.body isKindOfClass:[NSDictionary class]]) {
+            NSNumber *h = message.body[@"height"];
+            if (h) { self.headerHeight = h.doubleValue; [self layoutHeaderVideo]; }
+            NSNumber *vis = message.body[@"visible"];
+            if (vis) {
+                self.headerLayer.hidden = !vis.boolValue;
+                if (vis.boolValue) [self.headerPlayer play]; else [self.headerPlayer pause];
+            }
+        }
     } else if ([message.name isEqualToString:@"openFreeFire"]) {
         NSString *variant = [message.body isKindOfClass:[NSString class]] ? message.body : @"";
         [self openFreeFireVariant:variant];
