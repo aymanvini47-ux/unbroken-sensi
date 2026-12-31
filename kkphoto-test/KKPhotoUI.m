@@ -188,9 +188,9 @@ typedef struct { unsigned long state; __unsafe_unretained id *itemsPtr; unsigned
 @property (nonatomic) CGPoint center;
 @property (nonatomic, strong) UIColor *backgroundColor;
 @property (nonatomic) CGFloat alpha;
-@property (nonatomic) BOOL hidden;
+@property (nonatomic, getter=isHidden) BOOL hidden;
 @property (nonatomic) BOOL clipsToBounds;
-@property (nonatomic) BOOL userInteractionEnabled;
+@property (nonatomic, getter=isUserInteractionEnabled) BOOL userInteractionEnabled;
 @property (nonatomic) NSInteger tag;
 @property (nonatomic, readonly) CALayer *layer;
 @property (nonatomic, readonly) UIView *superview;
@@ -277,7 +277,7 @@ typedef struct { unsigned long state; __unsafe_unretained id *itemsPtr; unsigned
 - (void)setNavigationBarHidden:(BOOL)hidden animated:(BOOL)a;
 @end
 @interface UINavigationBar : UIView
-@property (nonatomic) BOOL hidden;
+@property (nonatomic, getter=isHidden) BOOL hidden;
 @end
 
 @protocol UICollectionViewDataSource
@@ -1966,6 +1966,8 @@ static void KKPOpenGrid(UIViewController *from, NSString *title, PHAssetCollecti
     }
   } @catch (NSException *e) {
     NSLog(@"[KKP] install error: %@ %@", [e name], [e reason]);
+    if (self.attempts++ < 30)
+        dispatch_after(dispatch_time(0, 1000000000LL), dispatch_get_main_queue(), ^{ [self install]; });
   }
 }
 - (void)handlePan:(UIPanGestureRecognizer *)pan {
