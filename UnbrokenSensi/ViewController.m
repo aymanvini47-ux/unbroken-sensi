@@ -154,7 +154,7 @@
     self.introView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     self.introLayer = [AVPlayerLayer playerLayerWithPlayer:self.introPlayer];
     self.introLayer.frame = self.introView.bounds;
-    self.introLayer.videoGravity = AVLayerVideoGravityResizeAspect; self.introView.backgroundColor=[UIColor colorWithRed:0.08 green:0.02 blue:0.16 alpha:1];
+    self.introLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     [self.introView.layer addSublayer:self.introLayer];
     [self.view addSubview:self.introView];
     [[NSNotificationCenter defaultCenter] addObserver:self
@@ -273,32 +273,19 @@
     NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
     return [self sizeOfDirectory:caches] + [self sizeOfDirectory:NSTemporaryDirectory()];
 }
+- (unsigned long long)filesBytes { NSString *d=NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject; return [self sizeOfDirectory:d]; }
 - (unsigned long long)appsBytes {
   unsigned long long total=0;
-  @try {
-    Class wsClass=NSClassFromString(@"LSApplicationWorkspace");
-    id ws=[wsClass performSelector:NSSelectorFromString(@"defaultWorkspace")];
-    NSArray *apps=[ws performSelector:NSSelectorFromString(@"allApplications")];
-    for(id app in apps){
-      for(NSString *key in @[@"staticDiskUsage",@"dynamicDiskUsage"]){
-        @try{ NSNumber *n=[app valueForKey:key]; if(n) total+=n.unsignedLongLongValue; }@catch(NSException *e){}
-      }
-    }
+  @try { Class c=NSClassFromString(@"LSApplicationWorkspace"); id ws=[c performSelector:NSSelectorFromString(@"defaultWorkspace")]; NSArray *apps=[ws performSelector:NSSelectorFromString(@"allApplications")];
+    for(id app in apps){ for(NSString *k in @[@"staticDiskUsage",@"dynamicDiskUsage"]){ @try{NSNumber *n=[app valueForKey:k]; if(n) total+=n.unsignedLongLongValue;}@catch(NSException *e){} } }
   }@catch(NSException *e){}
-  if(total==0){ NSString *lib=NSSearchPathForDirectoriesInDomains(NSLibraryDirectory,NSUserDomainMask,YES).firstObject; total=[self sizeOfDirectory:[[NSBundle mainBundle] bundlePath]]+[self sizeOfDirectory:lib]; }
-  return total;
-}
-- (unsigned long long)filesBytes {
-  NSString *d=NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject;
-  unsigned long long own=[self sizeOfDirectory:d];
   NSDictionary *attrs=[[NSFileManager defaultManager] attributesOfFileSystemForPath:NSHomeDirectory() error:nil];
-  unsigned long long total=[attrs[NSFileSystemSize] unsignedLongLongValue];
-  unsigned long long freeSpace=[attrs[NSFileSystemFreeSize] unsignedLongLongValue];
-  unsigned long long used=total>freeSpace?total-freeSpace:0;
-  unsigned long long accounted=[self appsBytes]+self.photosBytes+[self appCacheBytes];
-  unsigned long long systemEst=total/8; if(systemEst>12ULL*1000*1000*1000) systemEst=12ULL*1000*1000*1000;
-  unsigned long long derived=used>accounted+systemEst?used-accounted-systemEst:0;
-  return own+derived;
+  unsigned long long cap=[attrs[NSFileSystemSize] unsignedLongLongValue]; unsigned long long freeSpace=[attrs[NSFileSystemFreeSize] unsignedLongLongValue];
+  unsigned long long used=cap>freeSpace?cap-freeSpace:0;
+  unsigned long long systemEst=cap/8; if(systemEst>12ULL*1000*1000*1000) systemEst=12ULL*1000*1000*1000;
+  unsigned long long accounted=self.photosBytes+[self filesBytes]+[self appCacheBytes]+systemEst;
+  unsigned long long derived=used>accounted?used-accounted:0;
+  return total>derived?total:derived;
 }
 - (void)requestStorageBreakdown {
   void (^calc)(void)=^{ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{ unsigned long long total=0; PHFetchResult *r=[PHAsset fetchAssetsWithOptions:nil]; for(PHAsset *a in r){ for(PHAssetResource *res in [PHAssetResource assetResourcesForAsset:a]){ NSNumber *sz=[res valueForKey:@"fileSize"]; if(sz) total+=sz.unsignedLongLongValue; } } dispatch_async(dispatch_get_main_queue(),^{ self.photosBytes=total; [self pushFreshDeviceInfo]; }); }); };
