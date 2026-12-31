@@ -32,6 +32,7 @@
 @property (nonatomic, strong) AVPictureInPictureController *pipController;
 @property (nonatomic, copy) NSString *pendingGameVariant;
 @property (nonatomic, assign) BOOL pipOpenedGame;
+@property (nonatomic, assign) BOOL pipShouldOpenGame;
 @property (nonatomic, copy) NSArray<NSString *> *overlaySelection;
 @property (nonatomic, copy) NSDictionary *latestFPSMetrics;
 @end
@@ -287,7 +288,7 @@
             overlay = message.body[@"overlay"] ?: message.body[@"overlayItems"] ?: message.body[@"items"];
         }
         [self setOverlaySelectionFromObject:overlay];
-        [self activeFPS:variant];
+        [self activeFPS:variant openGame:([message.body isKindOfClass:[NSDictionary class]] && message.body[@"openGame"] ? [message.body[@"openGame"] boolValue] : YES)];
     } else if ([message.name isEqualToString:@"startFPSMetrics"]) {
         if ([message.body isKindOfClass:[NSDictionary class]] &&
             (message.body[@"overlay"] || message.body[@"overlayItems"] || message.body[@"items"])) {
@@ -542,7 +543,7 @@
     if (self.pipLayer) [self enqueuePiPFrameWithMetrics:m];
 }
 
-- (void)activeFPS:(NSString *)variant {
+- (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame { self.pipShouldOpenGame=openGame;
     self.pendingGameVariant = variant ?: @"";
     self.pipOpenedGame = NO;
     [self startFPSMetrics];
@@ -553,6 +554,7 @@
     [session setActive:YES error:nil];
 
     if (@available(iOS 15.0, *)) {
+      @try {
         if ([AVPictureInPictureController isPictureInPictureSupported]) {
             [self setupPiPOverlay];
             if (self.pipController && !self.pipController.isPictureInPictureActive) {
@@ -565,12 +567,14 @@
             }
             if (self.pipController.isPictureInPictureActive) { [self openGameAfterPiP]; return; }
         }
+      } @catch (NSException *e) { self.pipController=nil; self.pipLayer=nil; }
     }
     // iOS < 15 or PiP unavailable: just open the game.
     [self openGameAfterPiP];
 }
 
 - (void)openGameAfterPiP {
+    if (!self.pipShouldOpenGame) return;
     if (self.pipOpenedGame) return;
     self.pipOpenedGame = YES;
     [self openFreeFireVariant:self.pendingGameVariant ?: @""];
@@ -592,7 +596,8 @@
     self.pipController.canStartPictureInPictureAutomaticallyFromInline = NO;
 }
 
-- (void)enqueuePiPFrameWithMetrics:(NSDictionary *)metrics {
+- (void)enqueuePiPFrameWithMetrics:(NSDictionary *)metrics { @try { [self enqueuePiPFrameUnsafe:metrics]; } @catch(NSException *e) {} }
+- (void)enqueuePiPFrameUnsafe:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
     if (!self.pipLayer) return;

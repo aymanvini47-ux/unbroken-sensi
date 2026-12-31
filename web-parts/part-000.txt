@@ -1000,7 +1000,7 @@
   /* ===== FPS tab: like the reference image =====
      FPS GAME BOOSTER header, 2x2 live cards (FPS / CPU / RAM /
      Temperature), live graph underneath, gold status pill, big
-     red ACTIVE FPS button. Values are real: native metrics via
+     purple ACTIVE FPS button. Values are real: native metrics via
      onFPSMetrics in the IPA, requestAnimationFrame FPS on web. */
   #fpsView{ display:none; position:relative; min-height:100%;
     overflow:hidden; flex-direction:column;
@@ -1106,11 +1106,12 @@
     background:rgba(10,42,25,.55); }
   .fps-status.fail{ border-color:rgba(239,68,68,.8); color:#ff8a8a;
     background:rgba(64,10,18,.55); }
+  /* purple like ACTIVATION / ERASE, the app's own identity */
   #activeFpsBtn{ position:relative; overflow:hidden; width:100%; margin-top:13px;
     border:none; border-radius:17px; color:#fff;
-    background:linear-gradient(100deg,#e11d2e 0%,#f43f4e 55%,#ff5d47 100%);
+    background:linear-gradient(100deg,#7b2ff7 0%,#9333ea 55%,#a855f7 100%);
     padding:clamp(16px,2.6dvh,20px) 16px 15px;
-    box-shadow:0 10px 30px rgba(244,63,78,.45),inset 0 1px 0 rgba(255,255,255,.3);
+    box-shadow:0 10px 30px rgba(147,51,234,.5),inset 0 1px 0 rgba(255,255,255,.3);
     animation:actIdle 2.6s ease-in-out infinite; }
   #activeFpsBtn:active{ transform:scale(.985); }
   #activeFpsBtn .big{ display:block; font-family:Rajdhani,sans-serif;
@@ -5154,6 +5155,23 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
     if (!fpsGoing) fpsSetStatus("", t("fpsReady"));
     fpsRender();
   }
+  /* ACTIVE FPS — fixed kick-out/crash on tap. The old flow fired
+     activeFPS + a second startFPSMetrics together, then navigated
+     to the game scheme only 650ms later and retried the other
+     scheme 1.5s after that: the app was backgrounded (and the
+     scheme fired again) while the native PiP square was still
+     starting, and iOS threw the user straight to the home screen.
+     Safe sequence, one step at a time like Optimize's openGame:
+     1) ONE native activeFPS request (metrics are already running
+        from fpsOnShow — never restart them here), telling native
+        NOT to open the game itself (openGame:false) so only one
+        side ever opens Free Fire;
+     2) wait for the square to settle while still in foreground;
+     3) open the game once, only if still visible — if native
+        already took us there, never navigate on top of it;
+     4) the fallback scheme only if the first clearly failed and
+        we never left; nothing fires after leaving, and returning
+        resets the button ready for the next tap. */
   $("activeFpsBtn").addEventListener("click", function(){
     if (fpsGoing) return;
     fpsGoing = true;
@@ -5161,43 +5179,47 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
     btn.classList.add("going");
     fpsSetStatus("on", t("fpsOverlayOn"));
     var overlay = fpsOverlayList();
-    /* native starts the small FPS square over the game */
-    fpsPost("activeFPS", { action:"activeFPS", variant:gameVersion,
-      overlay:overlay, overlaySize:"compact", overlayDraggable:true,
-      overlayColor:"auto", fpsColorThresholds:{ good:0.92, medium:0.6 },
-      refreshRate:fpsCap });
-    fpsPost("startFPSMetrics", { action:"startFPSMetrics",
-      overlay:overlay });
     var schemes = gameVersion === "max"
       ? ["freefiremax://", "freefire://"]
       : ["freefire://", "freefiremax://"];
-    var left = false, i = 0;
-    function onHide(){ if (document.hidden) left = true; }
-    document.addEventListener("visibilitychange", onHide);
-    function reset(){
+    var left = false, i = 0, timers = [];
+    function later(fn, ms){ timers.push(setTimeout(fn, ms)); }
+    function onVis(){
+      if (document.hidden){ left = true; return; }
+      /* back from the game: cancel leftovers, ready again */
+      if (left) finish("");
+    }
+    function finish(kind){
+      timers.forEach(function(id){ clearTimeout(id); });
+      timers = [];
+      document.removeEventListener("visibilitychange", onVis);
       fpsGoing = false;
       btn.classList.remove("going");
-      document.removeEventListener("visibilitychange", onHide);
+      fpsSetStatus(kind, kind === "fail" ? t("toastFail") : t("fpsReady"));
     }
+    document.addEventListener("visibilitychange", onVis);
+    /* 1) native starts the small FPS square; it must not also
+       open Free Fire — step 3 below is the single opener */
+    fpsPost("activeFPS", { action:"activeFPS", variant:gameVersion,
+      overlay:overlay, overlaySize:"compact", overlayDraggable:true,
+      overlayColor:"auto", fpsColorThresholds:{ good:0.92, medium:0.6 },
+      refreshRate:fpsCap, openGame:false, openAfterMs:1400 });
     function attempt(){
-      if (left || document.hidden){ reset(); return; }
-      if (i >= schemes.length){
-        reset();
-        fpsSetStatus("fail", t("toastFail"));
-        return;
-      }
-      window.location.href = schemes[i++];
-      setTimeout(attempt, 1500);
+      /* already in the game (or PiP took us there): do nothing,
+         the return handler resets us — never navigate twice */
+      if (left || document.hidden) return;
+      if (i >= schemes.length){ finish("fail"); return; }
+      try{ window.location.href = schemes[i++]; }catch(e){}
+      /* fallback scheme only if still here and visible later */
+      later(attempt, 2200);
     }
-    /* brief beat so the native square is up before leaving */
-    setTimeout(attempt, 650);
-    /* back from the game: ready again */
-    setTimeout(function(){
-      if (!document.hidden && fpsGoing){
-        reset();
-        fpsSetStatus("", t("fpsReady"));
-      }
-    }, 6000);
+    /* 2+3) let the square fully start in the foreground first,
+       then open Free Fire exactly once */
+    later(attempt, 1400);
+    /* failsafe: never stay stuck in "going" if nothing happened */
+    later(function(){
+      if (fpsGoing && !left && !document.hidden) finish("");
+    }, 9000);
   });
   window.addEventListener("resize", function(){
     if (fpsRunning) fpsDrawGraph();
