@@ -160,7 +160,7 @@ import json,sys
 try:
     d=json.load(open("results-out/pixels.json"))
     s=d.get("12") or d.get(12) or {}
-    ok = s.get("green",0)>0.0008 and s.get("white",0)>0.0008 and s.get("black",1)<0.985
+    ok = s.get("green",0)>0.0008 and s.get("white",0)>0.0008 and s.get("black",0)>0.25 and s.get("host_blue",1)<0.5
     print("PIXEL_PASS" if ok else "PIXEL_FAIL", s)
     sys.exit(0 if ok else 1)
 except Exception as e:

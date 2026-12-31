@@ -1981,6 +1981,7 @@ static void KKPOpenGrid(UIViewController *from, NSString *title, PHAssetCollecti
     UIWindow *win = [self keyWindow];
     UIViewController *top = [win rootViewController];
     while ([top presentedViewController]) top = [top presentedViewController];
+    NSLog(@"[KKP] openHome top=%@ view=%@ window=%@", top, [top view], [[top view] window]);
     if (!top || ![top view] || ![[top view] window]) return NO;
     if ([top isKindOfClass:NSClassFromString(@"UIAlertController")]) return NO;
     if ([top isKindOfClass:NSClassFromString(@"UINavigationController")] &&
@@ -1990,11 +1991,15 @@ static void KKPOpenGrid(UIViewController *from, NSString *title, PHAssetCollecti
     UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:root];
     [nav setNavigationBarHidden:YES animated:NO];
     nav.modalPresentationStyle = 0;
-    [top presentViewController:nav animated:YES completion:nil];
+    [top presentViewController:nav animated:NO completion:^{
+        NSLog(@"[KKP] interface presented, presented=%@", [top presentedViewController]);
+    }];
+    NSLog(@"[KKP] presentViewController called");
     return YES;
   } @catch (NSException *e) { NSLog(@"[KKP] open error: %@ %@", [e name], [e reason]); return NO; }
 }
 - (void)autoOpenAttempt:(NSInteger)left {
+    NSLog(@"[KKP] autoOpenAttempt left=%ld", (long)left);
     @try {
         if ([self openHome]) return;
     } @catch (NSException *e) { NSLog(@"[KKP] auto-open error: %@ %@", [e name], [e reason]); }
