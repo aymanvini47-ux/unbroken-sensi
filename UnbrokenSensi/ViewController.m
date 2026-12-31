@@ -565,7 +565,7 @@
         CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, frame, &format);
         CMSampleTimingInfo timing;
         timing.presentationTimeStamp = self.pipLayer.controlTimebase ? CMTimebaseGetTime(self.pipLayer.controlTimebase) : CMClockGetTime(CMClockGetHostTimeClock());
-        timing.duration = CMTimeMake(1, 2);
+        timing.duration = CMTimeMake(3600, 1); // keep last live frame visible, never expire to black
         timing.decodeTimeStamp = kCMTimeInvalid;
         CMSampleBufferRef sample = NULL;
         CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, frame, format, &timing, &sample);
@@ -635,7 +635,9 @@
     self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
     self.pipLayer.cornerRadius = 27;
     self.pipLayer.masksToBounds = YES;
-    self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+    self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspect;
+    self.pipLayer.opaque = YES;
+    self.pipLayer.backgroundColor = [UIColor colorWithRed:0.05 green:0.03 blue:0.10 alpha:1].CGColor;
     CMTimebaseRef tb = NULL;
     CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
     if (tb) {
@@ -661,8 +663,12 @@
     self.latestFPSMetrics = metrics;
     const int W = 480, H = 172;
     CVPixelBufferRef pixelBuffer = NULL;
+    // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
+    // heap pixel buffer shows as black in the PiP window.
     NSDictionary *attrs = @{(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
-                            (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES};
+                            (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
+                            (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
+                            (id)kCVPixelBufferMetalCompatibilityKey: @YES};
     if (CVPixelBufferCreate(kCFAllocatorDefault, W, H, kCVPixelFormatType_32BGRA,
                             (__bridge CFDictionaryRef)attrs, &pixelBuffer) != kCVReturnSuccess) return NULL;
     CVPixelBufferLockBaseAddress(pixelBuffer, 0);
@@ -809,6 +815,7 @@
 #pragma mark - AVPictureInPictureControllerDelegate
 
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
+    [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
     [self openGameAfterPiP];
 }
 
@@ -825,7 +832,7 @@
     if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, playing ? 1.0 : 0.0);
 }
 - (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)c {
-    return CMTimeRangeMake(kCMTimeZero, kCMTimePositiveInfinity); // live
+    return CMTimeRangeMake(kCMTimeNegativeInfinity, kCMTimePositiveInfinity); // live, no seek bar
 }
 - (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)c { return NO; }
 - (void)pictureInPictureController:(AVPictureInPictureController *)c didTransitionToRenderSize:(CGSize)s {}
