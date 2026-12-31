@@ -738,7 +738,7 @@
     CMVideoFormatDescriptionRef format = NULL;
     CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixelBuffer, &format);
     CMSampleTimingInfo timing;
-    static int64_t frameNo=0; timing.presentationTimeStamp = CMTimeMake(frameNo++, 2);
+    static int64_t frameNo=0; timing.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock()); frameNo++;
     timing.duration = CMTimeMake(1, 2);
     timing.decodeTimeStamp = kCMTimeInvalid;
     CMSampleBufferRef sampleBuffer = NULL;
