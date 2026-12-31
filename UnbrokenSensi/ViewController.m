@@ -670,6 +670,7 @@
         if (!avatar) {
             NSString *wwwPath = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
             avatar = [UIImage imageWithContentsOfFile:[wwwPath stringByAppendingPathComponent:@"assets/app-icon.jpg"]];
+            if (!avatar) avatar = [UIImage imageWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"AppIcon60x60@2x" ofType:@"png"]];
         }
         CGContextSaveGState(ctx);
         [[UIBezierPath bezierPathWithOvalInRect:avRect] addClip];
