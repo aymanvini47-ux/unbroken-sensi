@@ -67,6 +67,7 @@
     [ucc addScriptMessageHandler:self name:@"openFreeFire"];
     [ucc addScriptMessageHandler:self name:@"headerVideo"];
     [ucc addScriptMessageHandler:self name:@"playActivation"];
+    [ucc addScriptMessageHandler:self name:@"cleanStorage"];
     config.userContentController = ucc;
     config.allowsInlineMediaPlayback = YES;
     if (@available(iOS 10.0, *)) {
@@ -206,7 +207,8 @@
         @"freeBytes": @(freeSpace),
         @"usedBytes": @(used),
         @"nativeIntroPlayed": @YES,
-        @"nativeHeaderVideo": @YES
+        @"nativeHeaderVideo": @YES,
+        @"cacheBytes": @([self appCacheBytes])
     };
 }
 
@@ -238,6 +240,8 @@
                 if (vis.boolValue) [self.headerPlayer play]; else [self.headerPlayer pause];
             }
         }
+    } else if ([message.name isEqualToString:@"cleanStorage"]) {
+        [self cleanStorage];
     } else if ([message.name isEqualToString:@"playActivation"]) {
         [self playActivationSound];
     } else if ([message.name isEqualToString:@"openFreeFire"]) {
@@ -246,6 +250,36 @@
     }
 }
 
+- (unsigned long long)sizeOfDirectory:(NSString *)path {
+    unsigned long long total = 0;
+    NSDirectoryEnumerator *e = [[NSFileManager defaultManager] enumeratorAtPath:path];
+    for (NSString *f in e) {
+        NSDictionary *a = [[NSFileManager defaultManager] attributesOfItemAtPath:[path stringByAppendingPathComponent:f] error:nil];
+        if ([a[NSFileType] isEqualToString:NSFileTypeRegular]) total += [a[NSFileSize] unsignedLongLongValue];
+    }
+    return total;
+}
+- (unsigned long long)appCacheBytes {
+    NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+    return [self sizeOfDirectory:caches] + [self sizeOfDirectory:NSTemporaryDirectory()];
+}
+- (void)cleanStorage {
+    unsigned long long before = [self appCacheBytes];
+    NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (NSString *dir in @[caches, NSTemporaryDirectory()]) {
+        for (NSString *f in [fm contentsOfDirectoryAtPath:dir error:nil]) {
+            [fm removeItemAtPath:[dir stringByAppendingPathComponent:f] error:nil];
+        }
+    }
+    NSSet *types = [NSSet setWithArray:@[WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeOfflineWebApplicationCache, WKWebsiteDataTypeFetchCache, WKWebsiteDataTypeServiceWorkerRegistrations]];
+    [[WKWebsiteDataStore defaultDataStore] removeDataOfTypes:types modifiedSince:[NSDate dateWithTimeIntervalSince1970:0] completionHandler:^{
+        unsigned long long after = [self appCacheBytes];
+        unsigned long long freed = before > after ? before - after : 0;
+        NSString *js = [NSString stringWithFormat:@"window.UnbrokenDevice = %@; if (window.onDeviceInfo) window.onDeviceInfo(window.UnbrokenDevice); if (window.onStorageCleaned) window.onStorageCleaned({freedBytes:%llu});", [self deviceInfoJSON], freed];
+        [self.webView evaluateJavaScript:js completionHandler:nil];
+    }];
+}
 - (void)playActivationSound {
     NSString *wwwPath = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
     NSString *path = [wwwPath stringByAppendingPathComponent:@"assets/activation.m4a"];

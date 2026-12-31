@@ -708,6 +708,270 @@
     min-height:100%; }
 
 
+  /* ===== STORAGE tab: exactly like approved preview v48 =====
+     Modern cleaner dashboard: split ring (red full first, then
+     green free, flat butt joints, no knobs), Smart Clean, compact
+     vertical Apps/Files/Photos/Harmful rows, lowered purple ERASE
+     button (press + shine + border glow, NO circle). All values
+     are the real native readings re-read on every entry; Apps,
+     Files and Photos are protected by iOS and show a dash, never
+     an invented size. Harmful / Dirty is the real cacheBytes. */
+  #storageView{ display:none; position:relative; min-height:100%;
+    overflow:hidden; flex-direction:column;
+    padding:calc(14px + env(safe-area-inset-top,0px)) 16px 14px;
+    background:
+      radial-gradient(420px 340px at 8% -4%,rgba(104,36,205,.34),rgba(104,36,205,0) 70%),
+      radial-gradient(380px 340px at 105% 96%,rgba(150,24,70,.16),rgba(150,24,70,0) 70%),
+      linear-gradient(180deg,#0d0719 0%,#070510 40%,#06040f 100%); }
+  #storageView.show{ display:flex; }
+  html.native-header #storageView{ min-height:100%; }
+  .st-top{ display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+  .st-brand{ flex:1 1 auto; min-width:0; }
+  .st-brand .n{ font-size:17.5px; white-space:nowrap; font-weight:800; letter-spacing:.02em;
+    line-height:1.05; direction:ltr; text-align:start; }
+  .st-brand .s{ font-family:Rajdhani,sans-serif; font-size:11px; font-weight:700;
+    letter-spacing:.34em; color:var(--purple2); margin-top:2px; }
+  .st-pill{ display:inline-flex; align-items:center; gap:7px; flex:0 1 auto;
+    border:1.5px solid var(--green); color:#5cf08a; border-radius:999px;
+    padding:6px 10px; font-family:Rajdhani,sans-serif; font-weight:700;
+    font-size:11.5px; letter-spacing:.08em; background:rgba(10,42,25,.55);
+    margin-top:2px; max-width:52%; }
+  .st-pill i{ width:7px; height:7px; border-radius:50%; background:var(--green);
+    display:block; flex:0 0 auto; box-shadow:0 0 7px rgba(46,230,107,.85);
+    animation:stPillPulse 1.8s ease-in-out infinite; }
+  @keyframes stPillPulse{ 0%,100%{ opacity:1; } 50%{ opacity:.45; } }
+  .st-pill span{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .st-title{ font-size:33px; font-weight:800; letter-spacing:-.01em;
+    line-height:1.08; margin:8px 0 0; }
+  .st-device{ color:#b0a6c6; font-size:13.5px; margin-top:2px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .st-device b{ color:#d9c9f5; font-weight:600; }
+
+  /* hero dashboard card */
+  .st-hero{ position:relative; overflow:hidden; margin-top:13px;
+    border-radius:24px; border:1.5px solid #604a96; padding:13px 13px 11px;
+    background:linear-gradient(165deg,#341a68 0%,#22104a 52%,#160c30 100%);
+    box-shadow:0 16px 36px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.14);
+    display:grid; grid-template-columns:144px minmax(0,1fr); gap:6px 9px;
+    grid-template-areas:"ring right" "legend map"; align-items:center;
+    transition:border-color .5s ease; }
+  .st-hero.done{ border-color:rgba(48,214,110,.85); }
+  .st-hero::after{ content:""; position:absolute; top:-40%; bottom:-40%;
+    left:0; width:34%; pointer-events:none; opacity:.5;
+    transform:translateX(-220%) skewX(-18deg);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.07),transparent);
+    animation:stHeroShine 5.2s ease-in-out infinite; }
+  @keyframes stHeroShine{ 0%,55%{ transform:translateX(-220%) skewX(-18deg); }
+    85%,100%{ transform:translateX(430%) skewX(-18deg); } }
+  .st-ring-col{ grid-area:ring; display:flex; flex-direction:column; align-items:center; }
+  .st-ring{ position:relative; width:106px; height:106px; direction:ltr; }
+  .st-ring svg{ width:106px; height:106px; display:block; transform:rotate(-90deg); }
+  .st-ring circle{ fill:none; stroke-width:11; stroke-linecap:butt; }
+  .st-ring .track{ stroke:rgba(255,255,255,.10); }
+  .st-ring .red{ stroke:#ff4560; }
+  .st-ring .green{ stroke:#30d66e; }
+  .st-ring-c{ position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; direction:ltr; }
+  .st-ring-c .pct{ font-family:Rajdhani,sans-serif; font-size:21px; font-weight:700;
+    color:#ff5c6c; line-height:1; }
+  .st-ring-c .full{ font-family:Rajdhani,sans-serif; font-size:11px; font-weight:700;
+    letter-spacing:.14em; margin-top:3px; }
+  .st-ring-c .free{ font-family:Rajdhani,sans-serif; font-size:11px; font-weight:700;
+    color:#30d66e; margin-top:2px; }
+  .st-legend{ grid-area:legend; display:flex; gap:3px; margin-top:2px; max-width:100%; justify-content:center; direction:ltr; }
+  .st-legend span{ display:inline-flex; align-items:center; gap:5px;
+    border:1.5px solid; border-radius:999px; padding:2px 5px;
+    font-family:Rajdhani,sans-serif; font-size:10px; font-weight:700;
+    letter-spacing:0; background:rgba(16,10,36,.85); white-space:nowrap; }
+  .st-legend i{ width:6px; height:6px; border-radius:50%; display:block; }
+  .st-legend .u{ color:#ff5c6c; border-color:#ff4560; }
+  .st-legend .u i{ background:#ff4560; }
+  .st-legend .f{ color:#30d66e; border-color:#30d66e; }
+  .st-legend .f i{ background:#30d66e; }
+  .st-hero-r{ grid-area:right; min-width:0; padding-top:2px; align-self:start; }
+  .st-hero-r .k{ font-family:Rajdhani,sans-serif; font-size:12.5px; font-weight:700;
+    letter-spacing:.12em; }
+  .st-hero-r .k.used{ color:#ff5c6c; } .st-hero-r .k.free{ color:#30d66e; }
+  .st-hero-r .v{ font-family:Rajdhani,sans-serif; font-size:clamp(27px,8.4vw,36px);
+    font-weight:700; line-height:1.08; direction:ltr; unicode-bidi:isolate;
+    white-space:nowrap; }
+  .st-hero-r .v.free{ color:#30d66e; }
+  .st-hero-r .div{ height:1.5px; background:rgba(255,255,255,.28);
+    margin:7px 0 8px; border-radius:2px; }
+  .st-map-wrap{ grid-area:map; min-width:0; }
+  .st-map-k{ font-family:Rajdhani,sans-serif; font-size:10.5px; font-weight:700;
+    letter-spacing:.14em; color:#b0a6c6; }
+  .st-map{ display:flex; height:10px; border-radius:99px; overflow:hidden;
+    background:#34285a; margin-top:4px; direction:ltr; }
+  .st-map i{ display:block; height:100%; width:0%; }
+  .st-map .other{ background:linear-gradient(90deg,#8b3dff,#c026d3); }
+  .st-map .harm{ background:#ff4560; }
+  .st-map .free{ background:#30d66e; }
+  .st-done-check{ position:absolute; top:11px; inset-inline-end:11px; z-index:2;
+    width:34px; height:34px; border-radius:50%; background:#12542e;
+    border:2.5px solid #30d66e; color:#fff; display:flex;
+    align-items:center; justify-content:center; opacity:0;
+    transform:scale(.4); pointer-events:none; }
+  .st-done-check svg{ width:18px; height:18px; }
+  .st-hero.done .st-done-check{ opacity:1; transform:scale(1);
+    transition:opacity .25s ease,transform .5s cubic-bezier(.22,1.6,.36,1); }
+  .st-spark{ position:absolute; width:5px; height:5px; border-radius:50%;
+    background:#78ffaa; opacity:0; pointer-events:none; z-index:2; }
+  .st-hero.done .st-spark{ animation:stSpark 1.6s ease-out infinite; }
+  @keyframes stSpark{ 0%{ opacity:0; transform:translate(0,0) scale(.5); }
+    30%{ opacity:1; } 100%{ opacity:0; transform:translate(var(--sx),var(--sy)) scale(1); } }
+
+  /* Smart Clean */
+  .st-smart{ position:relative; display:flex; align-items:center; gap:11px;
+    margin-top:10px; border-radius:19px; border:1.5px solid #a855f7;
+    background:rgba(30,22,56,.96); padding:8px 12px;
+    box-shadow:0 10px 24px rgba(0,0,0,.45);
+    transition:border-color .5s ease; }
+  .st-smart.done{ border-color:#30d66e; }
+  .st-smart-icon{ width:37px; height:37px; border-radius:12px; flex:0 0 auto;
+    display:flex; align-items:center; justify-content:center; color:#fff;
+    border:1.5px solid #c4b5fd;
+    background:linear-gradient(150deg,#a855f7,#622acc);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 5px 14px rgba(124,58,237,.5);
+    transition:background .5s ease,border-color .5s ease; }
+  .st-smart.done .st-smart-icon{ background:linear-gradient(150deg,#30d66e,#106e3c);
+    border-color:#30d66e; }
+  .st-smart-icon svg{ width:27px; height:27px; }
+  .st-smart-main{ flex:1 1 auto; min-width:0; }
+  .st-smart-name{ font-size:18px; font-weight:800; line-height:1.1; }
+  .st-smart-sub{ color:#b0a6c6; font-size:12px; margin-top:1px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .st-smart-prog{ height:4px; border-radius:99px; background:#382a60;
+    margin-top:5px; overflow:hidden; opacity:0; transition:opacity .3s ease; }
+  .st-smart.cleaning .st-smart-prog{ opacity:1; }
+  .st-smart-prog i{ display:block; height:100%; width:0%; border-radius:99px;
+    background:#30d66e; }
+  .st-smart-badge{ flex:0 0 auto; border:1.5px solid #ff4560; color:#ff5c6c;
+    background:rgba(16,10,36,.9); border-radius:999px; padding:4px 10px;
+    font-family:Rajdhani,sans-serif; font-size:14px; font-weight:700;
+    direction:ltr; unicode-bidi:isolate; white-space:nowrap;
+    transition:color .5s ease,border-color .5s ease; }
+  .st-smart.done .st-smart-badge{ color:#30d66e; border-color:#30d66e; }
+
+  /* compact vertical rows, one under another, small logos */
+  .st-rows{ margin-top:8px; display:flex; flex-direction:column; gap:6px; }
+  .st-row{ position:relative; display:flex; align-items:center; gap:10px;
+    border-radius:16px; border:1px solid #604a96; background:rgba(24,18,44,.96);
+    padding:6px 11px 7px; box-shadow:0 8px 20px rgba(0,0,0,.4); }
+  .st-row.harmful{ border:1.5px solid #ff4560; transition:border-color .5s ease; }
+  .st-row.harmful.done{ border-color:#30d66e; }
+  .st-row.harmful.cleaning{ animation:stHarmPulse 1.05s ease-in-out infinite; }
+  @keyframes stHarmPulse{ 0%,100%{ box-shadow:0 8px 20px rgba(0,0,0,.4),0 0 0 0 rgba(255,69,96,0); }
+    50%{ box-shadow:0 8px 20px rgba(0,0,0,.4),0 0 0 3px rgba(255,69,96,.35); } }
+  .st-row-icon{ position:relative; width:35px; height:35px; border-radius:11px;
+    flex:0 0 auto; display:flex; align-items:center; justify-content:center;
+    border:1.5px solid; box-shadow:inset 0 1px 0 rgba(255,255,255,.3); }
+  .st-row-icon svg{ width:30px; height:30px; display:block; }
+  .st-row-icon.apps{ background:rgba(88,40,160,.55); border-color:#c99aff; }
+  .st-row-icon.files{ background:rgba(110,80,190,.45); border-color:#d9c2ff; }
+  .st-row-icon.photos{ background:rgba(150,30,160,.42); border-color:#f0abfc; }
+  .st-row-icon.harmful{ background:rgba(120,16,40,.5); border-color:#ff8fa0; }
+  .st-row-badge{ position:absolute; top:-7px; inset-inline-end:-7px; width:17px;
+    height:17px; border-radius:50%; background:#ff4560; border:1.5px solid #fff;
+    color:#fff; font-size:11px; font-weight:800; line-height:1;
+    display:flex; align-items:center; justify-content:center; z-index:1;
+    transition:background .5s ease; }
+  .st-row-badge svg{ width:10px; height:10px; }
+  .st-row.harmful.done .st-row-badge{ background:#30d66e; }
+  .st-row-main{ flex:1 1 auto; min-width:0; }
+  .st-row-name{ font-size:15.5px; font-weight:700; line-height:1.12;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .st-row-desc{ color:#b0a6c6; font-size:11px; margin-top:1px;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .st-row-track{ height:4px; border-radius:99px; background:#32264f;
+    margin-top:5px; overflow:hidden; max-width:190px; }
+  .st-row-track i{ display:block; height:100%; width:0%; border-radius:99px; }
+  .st-row-track i.apps{ background:#a855f7; }
+  .st-row-track i.files{ background:#c4b5fd; }
+  .st-row-track i.photos{ background:#e05af5; }
+  .st-row-track i.harmful{ background:#ff4560; }
+  .st-row-val{ flex:0 0 auto; text-align:end; direction:ltr; }
+  .st-row-val .num{ font-family:Rajdhani,sans-serif; font-size:21px; font-weight:700;
+    line-height:1.05; white-space:nowrap; }
+  .st-row-val .num small{ font-size:11.5px; color:#b0a6c6; font-weight:700; }
+  .st-row.harmful .num{ color:#ff5c6c; }
+  .st-row-val .share{ display:inline-block; margin-top:3px;
+    border:1px solid #604a96; background:rgba(16,10,36,.9); border-radius:999px;
+    padding:1.5px 8px; font-family:Rajdhani,sans-serif; font-size:11px;
+    font-weight:700; }
+
+  /* lowered purple ERASE button: press squash + shine sweep +
+     border glow on tap. No circle, no ripple. */
+  .st-cta{ margin-top:auto; padding-top:16px; }
+  .st-btn{ position:relative; overflow:hidden; width:100%; min-height:60px;
+    border:2px solid #a855f7; border-radius:22px; color:#fff;
+    padding:9px 14px 8px; cursor:pointer;
+    background:linear-gradient(180deg,#9c4af6 0%,#7b2ff7 55%,#622acc 100%);
+    box-shadow:0 14px 32px rgba(124,58,237,.5),inset 0 1px 0 rgba(255,255,255,.35);
+    transition:transform .16s cubic-bezier(.22,1.4,.36,1),border-color .4s ease,
+      box-shadow .3s ease; }
+  .st-btn:active,.st-btn.pressing{ transform:scale(.948,.93);
+    border-color:rgba(255,255,255,.85);
+    box-shadow:0 8px 22px rgba(124,58,237,.55),0 0 0 4px rgba(196,132,255,.45),
+      0 0 26px rgba(168,85,247,.75),inset 0 1px 0 rgba(255,255,255,.4); }
+  .st-btn.done{ border-color:#30d66e; }
+  .st-btn .fill{ position:absolute; top:0; bottom:0; inset-inline-start:0;
+    width:0%; background:rgba(58,20,130,.55); pointer-events:none; }
+  .st-btn .shine{ position:absolute; top:-30%; bottom:-30%; left:0; width:26%;
+    pointer-events:none; opacity:0; transform:translateX(-260%) skewX(-18deg);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.5),transparent); }
+  .st-btn.tapped .shine{ animation:stBtnShine .85s ease both; }
+  .st-btn:not(.tapped) .shine{ animation:stBtnIdleShine 4.6s ease-in-out infinite; }
+  @keyframes stBtnShine{ 0%{ opacity:0; transform:translateX(-260%) skewX(-18deg); }
+    25%{ opacity:1; } 100%{ opacity:0; transform:translateX(520%) skewX(-18deg); } }
+  @keyframes stBtnIdleShine{ 0%,62%{ opacity:0; transform:translateX(-260%) skewX(-18deg); }
+    78%{ opacity:.55; } 96%,100%{ opacity:0; transform:translateX(520%) skewX(-18deg); } }
+  html[dir="rtl"] .st-btn .shine{ left:auto; right:0;
+    transform:translateX(260%) skewX(18deg); }
+  html[dir="rtl"] .st-btn.tapped .shine{ animation-name:stBtnShineRtl; }
+  html[dir="rtl"] .st-btn:not(.tapped) .shine{ animation-name:stBtnIdleShineRtl; }
+  @keyframes stBtnShineRtl{ 0%{ opacity:0; transform:translateX(260%) skewX(18deg); }
+    25%{ opacity:1; } 100%{ opacity:0; transform:translateX(-520%) skewX(18deg); } }
+  @keyframes stBtnIdleShineRtl{ 0%,62%{ opacity:0; transform:translateX(260%) skewX(18deg); }
+    78%{ opacity:.55; } 96%,100%{ opacity:0; transform:translateX(-520%) skewX(18deg); } }
+  .st-btn .lbl{ position:relative; z-index:1; display:block;
+    font-family:Rajdhani,sans-serif; font-size:clamp(18px,5.4vw,22px);
+    font-weight:700; letter-spacing:.06em; line-height:1.12;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .st-btn .sub{ position:relative; z-index:1; display:block; margin-top:2px;
+    font-family:Rajdhani,sans-serif; font-size:13.5px; font-weight:700;
+    letter-spacing:.08em; color:#c4b5fd; direction:ltr; unicode-bidi:isolate;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  html[dir="rtl"] .st-btn .sub{ direction:rtl; }
+  .st-btn.done .sub{ color:#afffcd; }
+  .st-btn.shake{ animation:stShake .4s ease; }
+  @keyframes stShake{ 0%,100%{ transform:translateX(0); }
+    25%{ transform:translateX(-5px); } 55%{ transform:translateX(5px); }
+    80%{ transform:translateX(-3px); } }
+  .st-exact{ text-align:center; color:#b0a6c6; font-size:11.5px; margin-top:8px; }
+
+  /* entrance, replayed on every entry like the preview opening */
+  #storageView.enter .st-top,#storageView.enter .st-title,
+  #storageView.enter .st-device{ animation:stIn .55s cubic-bezier(.22,1,.36,1) backwards; }
+  #storageView.enter .st-hero{ animation:stIn .6s cubic-bezier(.22,1,.36,1) .08s backwards; }
+  #storageView.enter .st-smart{ animation:stIn .6s cubic-bezier(.22,1.15,.36,1) .34s backwards; }
+  #storageView.enter .st-row{ animation:stIn .55s cubic-bezier(.22,1.15,.36,1) backwards;
+    animation-delay:calc(.44s + var(--rd,0ms)); }
+  #storageView.enter .st-row-icon{ animation:stIconPop .55s cubic-bezier(.22,1.6,.36,1) backwards;
+    animation-delay:calc(.5s + var(--rd,0ms)); }
+  #storageView.enter .st-cta{ animation:stIn .6s cubic-bezier(.22,1,.36,1) .78s backwards; }
+  @keyframes stIn{ from{ opacity:0; transform:translateY(20px); }
+    to{ opacity:1; transform:none; } }
+  @keyframes stIconPop{ 0%{ transform:scale(.6); } 60%{ transform:scale(1.14); }
+    100%{ transform:scale(1); } }
+  @media (max-width:350px){
+    .st-hero{ grid-template-columns:122px minmax(0,1fr); padding:13px 11px 11px; }
+    .st-ring{ width:100px; height:100px; } .st-ring svg{ width:100px; height:100px; }
+    .st-legend span{ padding:2.5px 6px; font-size:10px; }
+    .st-row-val .num{ font-size:18px; }
+    .st-smart-badge{ font-size:12.5px; padding:3px 8px; }
+  }
+
   #placeholder{ display:none; text-align:center; padding:64px 22px 40px; }
   #placeholder.show{ display:block; }
   #placeholder .pic{ width:76px; height:76px; margin:0 auto 16px; border-radius:20px;
@@ -1018,6 +1282,82 @@
     </div>
   </div>
 
+  <div id="storageView" aria-label="Storage">
+    <div class="st-top">
+      <div class="st-brand">
+        <div class="n">UNBROKEN SENSI</div>
+        <div class="s" id="stBrandSub">GAME BOOSTER</div>
+      </div>
+      <span class="st-pill"><i></i><span id="stPill">AUTO DETECT · —</span></span>
+    </div>
+    <h2 class="st-title" id="stTitle">Storage</h2>
+    <div class="st-device" id="stDeviceLine">—</div>
+
+    <section class="st-hero" id="stHero" aria-label="Storage">
+      <span class="st-done-check" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
+      </span>
+      <span class="st-spark" style="top:16px;inset-inline-end:52px;--sx:14px;--sy:-12px" aria-hidden="true"></span>
+      <span class="st-spark" style="top:44px;inset-inline-end:8px;--sx:12px;--sy:10px;animation-delay:.35s" aria-hidden="true"></span>
+      <span class="st-spark" style="top:6px;inset-inline-end:26px;--sx:-6px;--sy:-14px;animation-delay:.7s" aria-hidden="true"></span>
+      <div class="st-ring-col">
+        <div class="st-ring" aria-hidden="true">
+          <svg viewBox="0 0 112 112">
+            <circle class="track" cx="56" cy="56" r="47"></circle>
+            <circle class="red" id="stRingRed" cx="56" cy="56" r="47"></circle>
+            <circle class="green" id="stRingGreen" cx="56" cy="56" r="47"></circle>
+          </svg>
+          <div class="st-ring-c">
+            <span class="pct" id="stRingPct">—</span>
+            <span class="full" id="stRingFull">FULL</span>
+            <span class="free" id="stRingFree">— FREE</span>
+          </div>
+        </div>
+      </div>
+      <div class="st-legend">
+        <span class="u"><i></i><span id="stLegendUsed">USED —</span></span>
+        <span class="f"><i></i><span id="stLegendFree">FREE —</span></span>
+      </div>
+      <div class="st-hero-r">
+        <div class="k used" id="stUsedK">USED SPACE</div>
+        <div class="v" id="stUsedV">—</div>
+        <div class="div"></div>
+        <div class="k free" id="stFreeK">FREE SPACE</div>
+        <div class="v free" id="stFreeV">—</div>
+      </div>
+      <div class="st-map-wrap">
+        <div class="st-map-k" id="stMapK">STORAGE MAP</div>
+        <div class="st-map" aria-hidden="true">
+          <i class="other" id="stMapOther"></i><i class="harm" id="stMapHarm"></i><i class="free" id="stMapFree"></i>
+        </div>
+      </div>
+    </section>
+
+    <section class="st-smart" id="stSmart" aria-label="Smart Clean">
+      <span class="st-smart-icon" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="#fff"><path d="M20 6l3.2 11.8L35 21l-11.8 3.2L20 36l-3.2-11.8L5 21l11.8-3.2z"/><path d="M36 4l1.7 6.3L44 12l-6.3 1.7L36 20l-1.7-6.3L28 12l6.3-1.7z" opacity=".85"/><path d="M10 32l1.3 4.7L16 38l-4.7 1.3L10 44l-1.3-4.7L4 38l4.7-1.3z" opacity=".7"/></svg>
+      </span>
+      <div class="st-smart-main">
+        <div class="st-smart-name" id="stSmartName">Smart Clean</div>
+        <div class="st-smart-sub" id="stSmartSub">—</div>
+        <div class="st-smart-prog" aria-hidden="true"><i id="stSmartProg"></i></div>
+      </div>
+      <span class="st-smart-badge" id="stSmartBadge">—</span>
+    </section>
+
+    <div class="st-rows" id="stRows"></div>
+
+    <div class="st-cta">
+      <button class="st-btn" id="stBtn" type="button">
+        <span class="fill" id="stBtnFill" aria-hidden="true"></span>
+        <span class="shine" aria-hidden="true"></span>
+        <span class="lbl" id="stBtnLbl">ERASE DIRTY SPACE</span>
+        <span class="sub" id="stBtnSub">HARMFUL / DIRTY · —</span>
+      </button>
+      <div class="st-exact" id="stExactLine">Exact reading · updates every entry · on-device</div>
+    </div>
+  </div>
+
   <div id="placeholder">
     <div class="pic" id="phIcon"></div>
     <h2 id="phTitle">SENSI</h2>
@@ -1077,7 +1417,40 @@
       givenByApp:"given by app", upToDate:"Up to date · Optimized",
       gameReady:"Game Ready", nextGen:"Next-gen", camera:"CAMERA", refresh:"REFRESH",
       deviceLbl:"Device", quadCore:"Quad-core", hexaCore:"6-core",
-      camSingle:"Single", camDual:"Dual", camTriple:"Triple" },
+      camSingle:"Single", camDual:"Dual", camTriple:"Triple",
+      stTitle:"Storage", stUsed:"USED SPACE", stFree:"FREE SPACE",
+      stTotalExact:"TOTAL {total} · EXACT LIKE SETTINGS",
+      stTotalWeb:"TOTAL — · READ EXACTLY IN THE IPA VERSION",
+      stPillExact:"AUTO DETECT · {name} · EXACT",
+      stPillWeb:"AUTO DETECT · {name} · IPA VERSION",
+      stDirty:"DIRTY SPACE {v}", stDirtOnly:"DIRT ONLY · NO BURN",
+      stApps:"Apps", stFiles:"Files", stPhotos:"Photos", stHarmful:"Harmful / Dirty",
+      stProtectedNote:"iOS protects other apps, so Apps, Files and Photos sizes cannot be read. Harmful / Dirty is this app's real cache and temp space — the cleaning really erases it.",
+      stErase:"ERASE DIRTY SPACE", stEraseV:"ERASE DIRTY SPACE · {v}",
+      stErasing:"ERASING… {p}%", stErasingFreed:"ERASING… {p}% · +{v} FREED",
+      stDone:"DONE · DIRTY SPACE ERASED", stDoneFreed:"DONE · +{v} FREED",
+      stEmpty:"EMPTY SPACE · {v} FREE",
+      stCleanIpa:"REAL CLEANING IN THE IPA VERSION",
+      stCleanIpaNote:"Open the IPA version: it reads your exact total, used and free space on every entry and really cleans this app's cache and temp files.",
+      stRow:"ROW", stTank:"TANK", stDirt:"DIRT", stFreed:"FREED", stFull:"FULL",
+      stMap:"STORAGE MAP", stSmart:"Smart Clean", stFreeWord:"FREE",
+      stExactSettings:"exact like Settings",
+      stExactLine:"Exact reading · updates every entry · on-device",
+      stPillWebShort:"AUTO DETECT · IPA",
+      stSmartSub:"{v} can be freed · review first",
+      stSmartErasing:"Erasing dirty space · {p}%",
+      stSmartDone:"DONE · freed {v} · empty space ready",
+      stSmartDoneGeneric:"DONE · empty space ready",
+      stProtectedNoteShort:"iOS protects Apps, Files and Photos sizes",
+      stAppsDesc:"Largest apps first · protected by iOS",
+      stFilesDesc:"Docs & downloads · protected by iOS",
+      stPhotosDesc:"Similar & duplicates · protected by iOS",
+      stHarmfulDesc:"Junk · harmful · cache",
+      stCleanedDesc:"Cleaned · nothing harmful",
+      stErasingBtn:"ERASING DIRTY SPACE · {p}%",
+      stEmptyBtn:"EMPTY SPACE", stBtnSubDirty:"HARMFUL / DIRTY · {v}",
+      stFreeSub:"{v} FREE",
+      stFail:"CLEANING DID NOT FINISH · TAP TO TRY AGAIN" },
     pt:{ gameBooster:"OTIMIZADOR DE JOGOS", readyPill:"DETECÇÃO AUTO · PRONTO", language:"Idioma",
       detecting:"Detectando…", detectedAuto:"Detectado automaticamente",
       screenEstimate:"Estimativa pela tela · exato no app",
@@ -1120,7 +1493,40 @@
       givenByApp:"dado pelo app", upToDate:"Atualizado · Otimizado",
       gameReady:"Pronto p/ Jogar", nextGen:"Nova geração", camera:"CÂMERA", refresh:"TAXA",
       deviceLbl:"Aparelho", quadCore:"4 núcleos", hexaCore:"6 núcleos",
-      camSingle:"Simples", camDual:"Dupla", camTriple:"Tripla" },
+      camSingle:"Simples", camDual:"Dupla", camTriple:"Tripla",
+      stTitle:"Armazenamento", stUsed:"ESPAÇO USADO", stFree:"ESPAÇO LIVRE",
+      stTotalExact:"TOTAL {total} · EXATO COMO NOS AJUSTES",
+      stTotalWeb:"TOTAL — · LEITURA EXATA NA VERSÃO IPA",
+      stPillExact:"DETECÇÃO AUTO · {name} · EXATO",
+      stPillWeb:"DETECÇÃO AUTO · {name} · VERSÃO IPA",
+      stDirty:"ESPAÇO SUJO {v}", stDirtOnly:"SÓ SUJEIRA · SEM QUEIMA",
+      stApps:"Apps", stFiles:"Arquivos", stPhotos:"Fotos", stHarmful:"Prejudicial / Sujo",
+      stProtectedNote:"O iOS protege os outros apps, então os tamanhos de Apps, Arquivos e Fotos não podem ser lidos. Prejudicial / Sujo é o cache e os temporários reais deste app — a limpeza apaga de verdade.",
+      stErase:"APAGAR ESPAÇO SUJO", stEraseV:"APAGAR ESPAÇO SUJO · {v}",
+      stErasing:"APAGANDO… {p}%", stErasingFreed:"APAGANDO… {p}% · +{v} LIBERADO",
+      stDone:"PRONTO · ESPAÇO SUJO APAGADO", stDoneFreed:"PRONTO · +{v} LIBERADO",
+      stEmpty:"ESPAÇO VAZIO · {v} LIVRE",
+      stCleanIpa:"LIMPEZA REAL NA VERSÃO IPA",
+      stCleanIpaNote:"Abra a versão IPA: ela lê seu total, usado e livre exatos a cada entrada e limpa de verdade o cache e os temporários deste app.",
+      stRow:"LINHA", stTank:"TANQUE", stDirt:"SUJEIRA", stFreed:"LIBERADO", stFull:"CHEIO",
+      stMap:"MAPA DE ARMAZENAMENTO", stSmart:"Limpeza Inteligente", stFreeWord:"LIVRE",
+      stExactSettings:"exato como nos Ajustes",
+      stExactLine:"Leitura exata · atualiza a cada entrada · no aparelho",
+      stPillWebShort:"DETECÇÃO AUTO · IPA",
+      stSmartSub:"{v} pode ser liberado · revise primeiro",
+      stSmartErasing:"Apagando espaço sujo · {p}%",
+      stSmartDone:"PRONTO · liberou {v} · espaço vazio pronto",
+      stSmartDoneGeneric:"PRONTO · espaço vazio pronto",
+      stProtectedNoteShort:"O iOS protege os tamanhos de Apps, Arquivos e Fotos",
+      stAppsDesc:"Maiores apps primeiro · protegido pelo iOS",
+      stFilesDesc:"Docs e downloads · protegido pelo iOS",
+      stPhotosDesc:"Semelhantes e duplicadas · protegido pelo iOS",
+      stHarmfulDesc:"Lixo · prejudicial · cache",
+      stCleanedDesc:"Limpo · nada prejudicial",
+      stErasingBtn:"APAGANDO ESPAÇO SUJO · {p}%",
+      stEmptyBtn:"ESPAÇO VAZIO", stBtnSubDirty:"PREJUDICIAL / SUJO · {v}",
+      stFreeSub:"{v} LIVRE",
+      stFail:"A LIMPEZA NÃO TERMINOU · TOQUE P/ TENTAR" },
     ar:{ gameBooster:"محسّن الألعاب", readyPill:"كشف تلقائي · جاهز", language:"اللغة",
       detecting:"جارٍ الكشف…", detectedAuto:"تم الكشف تلقائيًا",
       screenEstimate:"تقدير من الشاشة · دقيق في التطبيق",
@@ -1163,7 +1569,40 @@
       givenByApp:"مقدمة من التطبيق", upToDate:"محدّث · محسّن",
       gameReady:"جاهز للعب", nextGen:"جيل جديد", camera:"الكاميرا", refresh:"التحديث",
       deviceLbl:"الجهاز", quadCore:"رباعي النواة", hexaCore:"سداسي النواة",
-      camSingle:"مفردة", camDual:"مزدوجة", camTriple:"ثلاثية" }
+      camSingle:"مفردة", camDual:"مزدوجة", camTriple:"ثلاثية",
+      stTitle:"المساحة", stUsed:"المساحة المستعملة", stFree:"المساحة الفارغة",
+      stTotalExact:"المجموع {total} · دقيق مثل الإعدادات",
+      stTotalWeb:"المجموع — · يُقرأ بدقة في نسخة IPA",
+      stPillExact:"كشف تلقائي · {name} · دقيق",
+      stPillWeb:"كشف تلقائي · {name} · نسخة IPA",
+      stDirty:"المساحة المتسخة {v}", stDirtOnly:"وسخ فقط · بلا حرق",
+      stApps:"التطبيقات", stFiles:"الملفات", stPhotos:"الصور", stHarmful:"المضرة / المتسخة",
+      stProtectedNote:"iOS يحمي التطبيقات الأخرى، فلا يمكن قراءة أحجام التطبيقات والملفات والصور. المضرة / المتسخة هي كاش هذا التطبيق وملفاته المؤقتة الحقيقية — والتنظيف يمسحها فعلًا.",
+      stErase:"مسح المساحة المتسخة", stEraseV:"مسح المساحة المتسخة · {v}",
+      stErasing:"جارٍ المسح… {p}%", stErasingFreed:"جارٍ المسح… {p}% · +{v} تحرّر",
+      stDone:"تم · مُسحت المساحة المتسخة", stDoneFreed:"تم · +{v} تحرّر",
+      stEmpty:"مساحة فارغة · {v} حرّة",
+      stCleanIpa:"التنظيف الحقيقي في نسخة IPA",
+      stCleanIpaNote:"افتح نسخة IPA: تقرأ مجموع مساحتك والمستعمل والفارغ بدقة عند كل دخول، وتنظّف كاش هذا التطبيق وملفاته المؤقتة فعلًا.",
+      stRow:"سطر", stTank:"الخزان", stDirt:"الوسخ", stFreed:"تحرّر", stFull:"ممتلئ",
+      stMap:"خريطة المساحة", stSmart:"التنظيف الذكي", stFreeWord:"فارغ",
+      stExactSettings:"دقيق مثل الإعدادات",
+      stExactLine:"قراءة دقيقة · تتحدث عند كل دخول · على الجهاز",
+      stPillWebShort:"كشف تلقائي · IPA",
+      stSmartSub:"يمكن تحرير {v} · راجع أولًا",
+      stSmartErasing:"جارٍ مسح المساحة المتسخة · {p}%",
+      stSmartDone:"تم · تحرّر {v} · المساحة الفارغة جاهزة",
+      stSmartDoneGeneric:"تم · المساحة الفارغة جاهزة",
+      stProtectedNoteShort:"iOS يحمي أحجام التطبيقات والملفات والصور",
+      stAppsDesc:"أكبر التطبيقات أولًا · محمي من iOS",
+      stFilesDesc:"مستندات وتنزيلات · محمي من iOS",
+      stPhotosDesc:"متشابهة ومكررة · محمي من iOS",
+      stHarmfulDesc:"زائد · مضر · كاش",
+      stCleanedDesc:"نظيف · لا شيء مضر",
+      stErasingBtn:"جارٍ مسح المساحة المتسخة · {p}%",
+      stEmptyBtn:"مساحة فارغة", stBtnSubDirty:"المضرة / المتسخة · {v}",
+      stFreeSub:"{v} فارغة",
+      stFail:"لم يكتمل التنظيف · اضغط للمحاولة مجددًا" }
   };
   /* option text per language: [name, description, detail] */
   var OPT_I18N = {
@@ -1747,9 +2186,20 @@
       if (obj && obj[names[i]] != null) return obj[names[i]];
     return null;
   }
+  /* Cache/dirty size: a plain number from the native bridge is
+     exact bytes (it can legitimately be a few KB after cleaning),
+     never rescaled like the total/free fields. */
+  function toCacheBytes(v){
+    if (v == null) return null;
+    if (typeof v === "string" && /[a-z]/i.test(v)) return toBytes(v);
+    var num = Number(v);
+    if (!isFinite(num) || num < 0) return null;
+    return num;
+  }
 
   /* Shared automatic storage: Optimize now, Storage tab later — same real values. */
-  var sharedStorage = { totalBytes:null, usedBytes:null, freeBytes:null, source:null, updatedAt:null };
+  var sharedStorage = { totalBytes:null, usedBytes:null, freeBytes:null,
+                        cacheBytes:null, source:null, updatedAt:null };
   window.UnbrokenSharedStorage = sharedStorage;
   window.getUnbrokenStorage = function(){ return sharedStorage; };
 
@@ -1757,7 +2207,8 @@
     try{
       window.dispatchEvent(new CustomEvent("UnbrokenStorageUpdated", { detail:{
         totalBytes:sharedStorage.totalBytes, usedBytes:sharedStorage.usedBytes,
-        freeBytes:sharedStorage.freeBytes, source:sharedStorage.source } }));
+        freeBytes:sharedStorage.freeBytes, cacheBytes:sharedStorage.cacheBytes,
+        source:sharedStorage.source } }));
     }catch(e){}
   }
   function renderStorage(){
@@ -1773,6 +2224,7 @@
       bar.style.width = (s.usedBytes == null ? 0 :
         Math.max(0, Math.min(100, (s.usedBytes / s.totalBytes) * 100))) + "%";
       note.textContent = t("storageNoteNative");
+      if (typeof renderStorageTab === "function") renderStorageTab();
       return;
     }
     $("storageTotal").textContent = "—";
@@ -1781,8 +2233,9 @@
     nums.innerHTML = "— <span>" + t("automatic") + "</span>";
     bar.style.width = "0%";
     note.textContent = t("storageNoteWeb");
+    if (typeof renderStorageTab === "function") renderStorageTab();
   }
-  function updateSharedStorage(totalB, usedB, freeB){
+  function updateSharedStorage(totalB, usedB, freeB, cacheB){
     if (!totalB && usedB != null && freeB != null) totalB = usedB + freeB;
     if (!totalB) return false;
     if (freeB != null){
@@ -1797,6 +2250,8 @@
     sharedStorage.totalBytes = totalB;
     sharedStorage.usedBytes = usedB;
     sharedStorage.freeBytes = freeB;
+    if (cacheB != null && isFinite(cacheB) && cacheB >= 0)
+      sharedStorage.cacheBytes = cacheB;
     sharedStorage.source = "native";
     sharedStorage.updatedAt = Date.now();
     renderStorage(); publishStorage();
@@ -1821,6 +2276,7 @@
     if (specs && specs[4]) parts.push(specs[4]);
     if (specs && specs[5]) parts.push(t("batteryWord") + " " + specs[5]);
     $("specLine").textContent = parts.length ? parts.join(" · ") : "—";
+    if (typeof renderStorageTab === "function") renderStorageTab();
   }
   function canonicalName(raw){
     if (!raw || typeof raw !== "string") return null;
@@ -1901,8 +2357,17 @@
     var used  = toBytes(pickField(st, ["usedBytes","usedStorage","usedCapacity",
                                        "usedSpace","storageUsed","used",
                                        "diskUsedBytes","diskUsed"]));
-    if (!updateSharedStorage(total, used, free) && sharedStorage.source !== "native")
-      renderStorage();
+    var cache = toCacheBytes(pickField(st, ["cacheBytes","appCacheBytes",
+                                       "dirtyBytes","harmfulBytes","cacheSize",
+                                       "appCache","dirtySpaceBytes"]));
+    if (cache == null)
+      cache = toCacheBytes(pickField(d, ["cacheBytes","appCacheBytes",
+                                         "dirtyBytes","harmfulBytes"]));
+    if (!updateSharedStorage(total, used, free, cache)){
+      if (cache != null) sharedStorage.cacheBytes = cache;
+      if (sharedStorage.source !== "native") renderStorage();
+      else if (typeof renderStorageTab === "function") renderStorageTab();
+    }
     return true;
   }
   function readNativeBridge(){
@@ -3316,6 +3781,446 @@
   paintSensiWheel();
 
 
+  /* ===== STORAGE tab (approved preview v48) =====
+     Real readings only: device name + total/used/free + cacheBytes
+     come from window.UnbrokenDevice (onDeviceInfo) and are re-read
+     on every entry, tab switch, focus and return (requestDeviceInfo
+     hooks above). Apps/Files/Photos cannot be read on iOS, so they
+     show a dash. The ERASE button calls the native cleanStorage
+     handler; the freed amount shown is the real freedBytes from
+     the onStorageCleaned callback, then storage is re-read. */
+  var ST_ICONS = {
+    apps:'<svg viewBox="0 0 62 62" aria-hidden="true">'
+      + '<rect x="6" y="6" width="23" height="23" rx="7" fill="#8b3ef6"/><rect x="8" y="8" width="19" height="8" rx="4" fill="#c496fc" opacity=".65"/>'
+      + '<rect x="33" y="6" width="23" height="23" rx="7" fill="#d946ef"/><rect x="35" y="8" width="19" height="8" rx="4" fill="#f0abfc" opacity=".6"/>'
+      + '<rect x="6" y="33" width="23" height="23" rx="7" fill="#a78bfa"/><rect x="8" y="35" width="19" height="8" rx="4" fill="#d9c2ff" opacity=".65"/>'
+      + '<rect x="33" y="33" width="23" height="23" rx="7" fill="#f8f7ff"/><rect x="35" y="35" width="19" height="8" rx="4" fill="#e2dafc"/>'
+      + '<rect x="11" y="13" width="13" height="9" rx="4" fill="#fff"/><path d="M13 22h5l-5 5z" fill="#fff"/>'
+      + '<circle cx="14" cy="17.5" r="1.3" fill="#7c3aed"/><circle cx="17.5" cy="17.5" r="1.3" fill="#7c3aed"/><circle cx="21" cy="17.5" r="1.3" fill="#7c3aed"/>'
+      + '<rect x="38" y="21" width="3.6" height="6" rx="1.5" fill="#fff"/><rect x="43" y="17" width="3.6" height="10" rx="1.5" fill="#fff"/><rect x="48" y="13" width="3.6" height="14" rx="1.5" fill="#fff"/>'
+      + '<path d="M13 39v11l10-5.5z" fill="#4c1d95"/>'
+      + '<circle cx="44.5" cy="44.5" r="6.5" fill="none" stroke="#7c3aed" stroke-width="3"/><circle cx="44.5" cy="44.5" r="1.8" fill="#e05af5"/></svg>',
+    files:'<svg viewBox="0 0 62 62" aria-hidden="true">'
+      + '<path d="M5 21l14 0 5 7 33 0 0 24-52 0z" fill="#a78bfa"/>'
+      + '<rect x="27" y="4" width="24" height="35" rx="4" fill="#fff"/>'
+      + '<path d="M45 4l6 6h-6z" fill="#c4b5fd"/>'
+      + '<path d="M32 13h11M32 19h14M32 25h9" stroke="#8b3ef6" stroke-width="3" stroke-linecap="round"/>'
+      + '<rect x="5" y="32" width="52" height="22" rx="7" fill="#8b3ef6"/>'
+      + '<rect x="5" y="32" width="52" height="9" rx="4.5" fill="#a855f7"/>'
+      + '<path d="M5 41h52" stroke="#6d28d9" stroke-width="2.5"/>'
+      + '<rect x="16" y="45" width="16" height="4" rx="2" fill="#fff"/>'
+      + '<circle cx="48.5" cy="47" r="2.6" fill="#fff"/></svg>',
+    photos:'<svg viewBox="0 0 62 62" aria-hidden="true">'
+      + '<rect x="6" y="11" width="50" height="40" rx="8" fill="#180f3a" stroke="#fff" stroke-width="3.5"/>'
+      + '<rect x="10" y="15" width="42" height="14" rx="5" fill="#4a2c8c"/>'
+      + '<circle cx="43.5" cy="22.5" r="6" fill="#966050" opacity=".8"/><circle cx="43.5" cy="22.5" r="4" fill="#ffd65a"/>'
+      + '<path d="M10 47l12-20 7 10 6-8 17 18z" fill="#34b478"/>'
+      + '<path d="M18.5 31.5L22 27l3.5 4.5-2.5 2-1.5-1.5L20 33.5z" fill="#fff"/>'
+      + '<path d="M32 33l3-4 3 4-2 2-1-1-1 1z" fill="#fff"/>'
+      + '<path d="M10 47l16-8 14 5 12-3v6H10z" fill="#228c5c"/>'
+      + '<path d="M10 47h42" stroke="#fff" stroke-width="2.5"/></svg>',
+    harmful:'<svg viewBox="0 0 62 62" aria-hidden="true">'
+      + '<path d="M31 5l21 8v18c0 12-9 21-21 26C19 52 10 43 10 31V13z" fill="#ff7896"/>'
+      + '<path d="M31 9l17 6.5V31c0 10-7.5 17.5-17 22C21.5 48.5 14 41 14 31V15.5z" fill="#5c0c28"/>'
+      + '<path d="M27 20l-5-6M35 20l5-6M24 27l-7 4M24 33l-7 4M24 39l-6 5M38 27l7 4M38 33l7 4M38 39l6 5" stroke="#ffaaBE" stroke-width="3" stroke-linecap="round"/>'
+      + '<ellipse cx="31" cy="31" rx="8" ry="13" fill="#ff4560"/>'
+      + '<path d="M31 19v24" stroke="#a01432" stroke-width="2.5"/>'
+      + '<circle cx="27.5" cy="24" r="2.4" fill="#fff"/><circle cx="34.5" cy="24" r="2.4" fill="#fff"/>'
+      + '<circle cx="27.5" cy="24.5" r="1.1" fill="#280010"/><circle cx="34.5" cy="24.5" r="1.1" fill="#280010"/>'
+      + '<path d="M25 32h12M25 38h12" stroke="#ff96aa" stroke-width="2.4" stroke-linecap="round"/></svg>'
+  };
+  var ST_ROWS = [
+    { key:"apps", nameKey:"stApps", descKey:"stAppsDesc" },
+    { key:"files", nameKey:"stFiles", descKey:"stFilesDesc" },
+    { key:"photos", nameKey:"stPhotos", descKey:"stPhotosDesc" },
+    { key:"harmful", nameKey:"stHarmful", descKey:"stHarmfulDesc" }
+  ];
+  var stRowEls = {};
+  (function buildStorageRows(){
+    var wrap = $("stRows");
+    ST_ROWS.forEach(function(r, i){
+      var el = document.createElement("section");
+      el.className = "st-row " + r.key;
+      el.style.setProperty("--rd", (i * 130) + "ms");
+      el.innerHTML =
+        '<span class="st-row-icon ' + r.key + '">' + ST_ICONS[r.key] +
+          (r.key === "harmful" ? '<span class="st-row-badge" id="stHarmBadge">!</span>' : "") +
+        '</span>' +
+        '<div class="st-row-main"><div class="st-row-name"></div>' +
+        '<div class="st-row-desc"></div>' +
+        '<div class="st-row-track"><i class="' + r.key + '"></i></div></div>' +
+        '<div class="st-row-val"><div class="num">—</div>' +
+        '<span class="share">—</span></div>';
+      wrap.appendChild(el);
+      stRowEls[r.key] = { el:el, name:el.querySelector(".st-row-name"),
+        desc:el.querySelector(".st-row-desc"),
+        bar:el.querySelector(".st-row-track i"),
+        num:el.querySelector(".num"), share:el.querySelector(".share") };
+    });
+  })();
+
+  var stState = "idle"; /* idle | cleaning | done | fail | web */
+  var stDisp = { used:0, free:0, harm:0 };
+  var stHasDisp = false, stEntryPending = false, stAnimToken = 0;
+  var stClean = null, stFreedBytes = null, stDoneAt = 0, stWebTimer = null;
+  var ST_RING_C = 2 * Math.PI * 47;
+
+  function stFmt(bytes){ /* exact size, GB like Settings when large */
+    if (bytes == null || !isFinite(bytes)) return "—";
+    if (bytes >= 1e9 || bytes === 0) return (bytes / 1e9).toFixed(2) + " GB";
+    if (bytes >= 1e6) return (bytes / 1e6).toFixed(bytes >= 1e8 ? 0 : 1) + " MB";
+    if (bytes >= 1e3) return (bytes / 1e3).toFixed(0) + " KB";
+    return Math.round(bytes) + " B";
+  }
+  function stFmtNum(bytes){ /* row value + small unit */
+    if (bytes == null || !isFinite(bytes)) return "—";
+    var s = stFmt(bytes).split(" ");
+    return s[0] + ' <small>' + s[1] + "</small>";
+  }
+  function stTarget(){
+    var s = sharedStorage;
+    if (s.source !== "native" || !s.totalBytes) return null;
+    return { total:s.totalBytes, used:s.usedBytes, free:s.freeBytes,
+             harm:(s.cacheBytes == null ? null : s.cacheBytes) };
+  }
+  function stEase(x){ x = Math.max(0, Math.min(1, x)); return 1 - Math.pow(1 - x, 3); }
+  function stSmoother(x){ x = Math.max(0, Math.min(1, x));
+    return x * x * x * (x * (x * 6 - 15) + 10); }
+
+  function stPaint(){
+    var tg = stTarget();
+    var total = tg ? tg.total : 0;
+    var usedF = total ? Math.max(0, Math.min(1, stDisp.used / total)) : 0;
+    var freeF = total ? Math.max(0, Math.min(1 - usedF, stDisp.free / total)) : 0;
+    var red = $("stRingRed"), green = $("stRingGreen");
+    red.style.strokeDasharray = (usedF * ST_RING_C) + " " + ST_RING_C;
+    red.style.strokeDashoffset = "0";
+    green.style.strokeDasharray = (freeF * ST_RING_C) + " " + ST_RING_C;
+    green.style.strokeDashoffset = (-usedF * ST_RING_C) + "";
+    if (tg && stHasDisp){
+      $("stRingPct").textContent = (usedF * 100).toFixed(1) + "%";
+      $("stRingFree").textContent = (freeF * 100).toFixed(1) + "% " + t("stFreeWord");
+      $("stLegendUsed").textContent = t("used").toUpperCase() + " " + Math.round(usedF * 100) + "%";
+      $("stLegendFree").textContent = t("free").toUpperCase() + " " + Math.round(freeF * 100) + "%";
+      $("stUsedV").textContent = fmtGB(stDisp.used);
+      $("stFreeV").textContent = fmtGB(stDisp.free);
+    } else {
+      $("stRingPct").textContent = "—";
+      $("stRingFree").textContent = "— " + t("stFreeWord");
+      $("stLegendUsed").textContent = t("used").toUpperCase() + " —";
+      $("stLegendFree").textContent = t("free").toUpperCase() + " —";
+      $("stUsedV").textContent = "—";
+      $("stFreeV").textContent = "—";
+    }
+    var harm = (tg && tg.harm != null) ? stDisp.harm : null;
+    var other = total ? Math.max(0, stDisp.used - (harm || 0)) : 0;
+    $("stMapOther").style.width = (total ? other / total * 100 : 0) + "%";
+    $("stMapHarm").style.width = (total && harm != null ? harm / total * 100 : 0) + "%";
+    $("stMapFree").style.width = (freeF * 100) + "%";
+    /* harmful row follows the animated real cache size */
+    var hr = stRowEls.harmful;
+    if (tg && tg.harm != null && stHasDisp){
+      hr.num.innerHTML = stFmtNum(stDisp.harm);
+      hr.share.textContent = (stDisp.harm / total * 100).toFixed(1) + "%";
+      hr.bar.style.width = Math.max(0, Math.min(100,
+        stDisp.harm / (total * 0.328) * 100)) + "%";
+    } else {
+      hr.num.textContent = "—"; hr.share.textContent = "—";
+      hr.bar.style.width = "0%";
+    }
+  }
+
+  function stTexts(){
+    var tg = stTarget();
+    var name = lastDevice
+      ? (lastDevice.name === "__thisDevice" ? t("thisDevice") : lastDevice.name)
+      : "—";
+    $("stBrandSub").textContent = t("gameBooster");
+    $("stTitle").textContent = t("stTitle");
+    $("stUsedK").textContent = t("stUsed");
+    $("stFreeK").textContent = t("stFree");
+    $("stRingFull").textContent = t("stFull");
+    $("stMapK").textContent = t("stMap");
+    $("stSmartName").textContent = t("stSmart");
+    $("stExactLine").textContent = t("stExactLine");
+    $("stPill").textContent = tg ? t("readyPill") : t("stPillWebShort");
+    $("stDeviceLine").innerHTML = "";
+    var b = document.createElement("b"); b.textContent = name;
+    $("stDeviceLine").appendChild(b);
+    $("stDeviceLine").appendChild(document.createTextNode(
+      " · " + (tg ? fmtGB(tg.total) : "—") + " · " + t("stExactSettings")));
+    ST_ROWS.forEach(function(r){
+      var els = stRowEls[r.key];
+      els.name.textContent = t(r.nameKey);
+      els.desc.textContent = (r.key === "harmful" && stState === "done")
+        ? t("stCleanedDesc") : t(r.descKey);
+      if (r.key !== "harmful"){
+        els.num.textContent = "—"; els.share.textContent = "—";
+        els.bar.style.width = "0%";
+      }
+    });
+    var done = stState === "done";
+    $("stHero").classList.toggle("done", done);
+    $("stSmart").classList.toggle("done", done);
+    $("stSmart").classList.toggle("cleaning", stState === "cleaning");
+    stRowEls.harmful.el.classList.toggle("done", done);
+    stRowEls.harmful.el.classList.toggle("cleaning", stState === "cleaning");
+    $("stBtn").classList.toggle("done", done);
+    var badge = $("stHarmBadge");
+    if (badge) badge.innerHTML = done
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>'
+      : "!";
+    if (stState === "cleaning" && stClean){
+      var p = Math.round(stClean.p * 100);
+      $("stSmartSub").textContent = tpl(t("stSmartErasing"), { p:p });
+      $("stSmartBadge").textContent = tg && tg.harm != null
+        ? stFmt(stDisp.harm) : "—";
+      $("stSmartProg").style.width = p + "%";
+      $("stBtnLbl").textContent = tpl(t("stErasingBtn"), { p:p });
+      $("stBtnSub").textContent = tpl(t("stBtnSubDirty"),
+        { v: tg && stClean.cacheBefore != null ? stFmt(stClean.cacheBefore) : "—" });
+      $("stBtnFill").style.width = p + "%";
+    } else if (done){
+      $("stSmartSub").textContent = stFreedBytes != null
+        ? tpl(t("stSmartDone"), { v:stFmt(stFreedBytes) }) : t("stSmartDoneGeneric");
+      $("stSmartBadge").textContent = stFreedBytes != null
+        ? "-" + stFmt(stFreedBytes) : "✓";
+      $("stSmartProg").style.width = "100%";
+      $("stBtnLbl").textContent = t("stEmptyBtn");
+      $("stBtnSub").textContent = tpl(t("stFreeSub"),
+        { v: tg ? fmtGB(stDisp.free) : "—" });
+      $("stBtnFill").style.width = "0%";
+    } else if (stState === "fail"){
+      $("stSmartSub").textContent = t("stFail");
+      $("stSmartBadge").textContent = tg && tg.harm != null ? stFmt(tg.harm) : "—";
+      $("stBtnLbl").textContent = t("stErase");
+      $("stBtnSub").textContent = t("stFail");
+      $("stBtnFill").style.width = "0%";
+    } else if (stState === "web"){
+      $("stSmartSub").textContent = t("stCleanIpaNote");
+      $("stSmartBadge").textContent = "—";
+      $("stBtnLbl").textContent = t("stErase");
+      $("stBtnSub").textContent = t("stCleanIpa");
+      $("stBtnFill").style.width = "0%";
+    } else {
+      var harmKnown = tg && tg.harm != null;
+      $("stSmartSub").textContent = harmKnown
+        ? tpl(t("stSmartSub"), { v:stFmt(tg.harm) })
+        : t("stProtectedNoteShort");
+      $("stSmartBadge").textContent = harmKnown ? stFmt(tg.harm) : "—";
+      $("stSmartProg").style.width = "0%";
+      $("stBtnLbl").textContent = t("stErase");
+      $("stBtnSub").textContent = tpl(t("stBtnSubDirty"),
+        { v: harmKnown ? stFmt(tg.harm) : "—" });
+      $("stBtnFill").style.width = "0%";
+    }
+  }
+
+  function stTweenTo(tg, entry){
+    var token = ++stAnimToken;
+    var from = entry ? { used:0, free:0, harm:0 }
+                     : { used:stDisp.used, free:stDisp.free, harm:stDisp.harm };
+    var to = { used:tg.used, free:tg.free, harm:tg.harm == null ? 0 : tg.harm };
+    var dur = entry ? 1900 : 650, start = null;
+    stHasDisp = true;
+    function frame(now){
+      if (token !== stAnimToken) return;
+      if (start == null) start = now;
+      var x = Math.min(1, (now - start) / dur);
+      if (entry){
+        /* red (full) fills first, then green (free) */
+        var rk = stEase(x / 0.54), gk = stEase((x - 0.57) / 0.43);
+        stDisp.used = from.used + (to.used - from.used) * rk;
+        stDisp.harm = from.harm + (to.harm - from.harm) * rk;
+        stDisp.free = from.free + (to.free - from.free) * gk;
+      } else {
+        var k = stEase(x);
+        stDisp.used = from.used + (to.used - from.used) * k;
+        stDisp.free = from.free + (to.free - from.free) * k;
+        stDisp.harm = from.harm + (to.harm - from.harm) * k;
+      }
+      stPaint();
+      if (stState === "cleaning" || stState === "done") stTexts();
+      if (x < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function renderStorageTab(){
+    /* hoisted: earlier storage renders call this before the rows
+       below are built — wait for the real first call */
+    if (typeof ST_ROWS === "undefined" || !stRowEls || !stRowEls.harmful) return;
+    var tg = stTarget();
+    if (stState === "done" && tg && tg.harm != null && tg.harm > 1024 &&
+        sharedStorage.updatedAt > stDoneAt + 4000){
+      stState = "idle"; stFreedBytes = null; /* new dirty space appeared */
+    }
+    stTexts();
+    if (!tg){ stHasDisp = false; stPaint(); return; }
+    if (stState === "cleaning") return; /* clean tween owns the numbers */
+    if (stEntryPending && currentTab === 2){
+      stEntryPending = false;
+      stTweenTo(tg, true);
+    } else if (!stHasDisp){
+      stDisp = { used:tg.used, free:tg.free, harm:tg.harm || 0 };
+      stHasDisp = true; stPaint(); stTexts();
+    } else {
+      stTweenTo(tg, false);
+    }
+  }
+
+  function storageOnShow(){
+    requestDeviceInfo(); /* re-read device + storage on every entry */
+    stEntryPending = true;
+    var view = $("storageView");
+    view.classList.remove("enter");
+    void view.offsetWidth;
+    view.classList.add("enter");
+    setTimeout(function(){ view.classList.remove("enter"); }, 2100);
+    var tg = stTarget();
+    if (tg && stState !== "cleaning"){
+      stEntryPending = false;
+      stTweenTo(tg, true); /* red first, then green */
+    }
+    stTexts(); stPaint();
+  }
+
+  function stNativeCleanHandler(){
+    try{
+      var h = window.webkit && window.webkit.messageHandlers &&
+              window.webkit.messageHandlers.cleanStorage;
+      if (h && h.postMessage) return h;
+    }catch(e){}
+    return null;
+  }
+  function stHasNativeClean(){
+    if (stNativeCleanHandler()) return true;
+    try{
+      return !!(window.UnbrokenDevice &&
+                typeof window.UnbrokenDevice.cleanStorage === "function");
+    }catch(e){ return false; }
+  }
+
+  function stFinishClean(freed){
+    if (!stClean) return;
+    var clean = stClean;
+    clearTimeout(clean.timer);
+    var tg = stTarget();
+    if (freed == null && clean.cacheBefore != null && tg && tg.harm != null)
+      freed = Math.max(0, clean.cacheBefore - tg.harm);
+    stFreedBytes = freed;
+    /* finish the single cycle, then settle on the fresh reading */
+    var token = ++stAnimToken, start = null, p0 = clean.p;
+    function frame(now){
+      if (token !== stAnimToken) return;
+      if (start == null) start = now;
+      var x = Math.min(1, (now - start) / 480);
+      clean.p = p0 + (1 - p0) * stEase(x);
+      stPaint(); stTexts();
+      if (x < 1){ requestAnimationFrame(frame); return; }
+      stClean = null;
+      stState = "done"; stDoneAt = Date.now();
+      requestDeviceInfo(); /* exact totals after cleaning */
+      var fresh = stTarget();
+      if (fresh) stTweenTo(fresh, false);
+      stTexts(); stPaint();
+      try{ sensiTone(784, .45, .16, 0); sensiTone(1047, .55, .16, .18);
+           sensiTone(1319, .8, .13, .38); }catch(e){}
+    }
+    requestAnimationFrame(frame);
+  }
+
+  window.onStorageCleaned = function(d){
+    var freed = null;
+    if (typeof d === "number") freed = toCacheBytes(d);
+    else if (d && typeof d === "object"){
+      freed = toCacheBytes(pickField(d, ["freedBytes","bytesFreed",
+        "cleanedBytes","freed","cleaned"]));
+      /* native may send the fresh device/storage with the callback */
+      if (d.storage || d.totalBytes != null || d.freeBytes != null ||
+          d.cacheBytes != null || d.modelIdentifier || d.name)
+        applyNative(d);
+    }
+    if (stState === "cleaning") stFinishClean(freed);
+    else { requestDeviceInfo(); }
+  };
+
+  function stStartClean(){
+    if (stState === "cleaning") return;
+    try{ unlockSensiAudio(); }catch(e){}
+    var btn = $("stBtn");
+    btn.classList.remove("tapped"); void btn.offsetWidth;
+    btn.classList.add("tapped");
+    setTimeout(function(){ btn.classList.remove("tapped"); }, 900);
+    if (!stHasNativeClean()){
+      /* web preview: no fake cleaning, say where it really runs */
+      stState = "web"; stTexts();
+      btn.classList.remove("shake"); void btn.offsetWidth;
+      btn.classList.add("shake");
+      clearTimeout(stWebTimer);
+      stWebTimer = setTimeout(function(){
+        if (stState === "web"){ stState = "idle"; stTexts(); }
+      }, 3400);
+      return;
+    }
+    var tg = stTarget();
+    stState = "cleaning"; stFreedBytes = null;
+    stClean = { p:0, cacheBefore: tg ? tg.harm : null,
+                usedBefore: tg ? tg.used : null,
+                freeBefore: tg ? tg.free : null, timer:null };
+    try{ sensiTone(520, .2, .15, 0); sensiTone(880, .25, .15, .14); }catch(e){}
+    stTexts();
+    /* single cleaning cycle: progress eases toward 92% while the
+       native side really erases; 100% only on its callback */
+    var token = ++stAnimToken, start = null;
+    var cache = stClean.cacheBefore || 0;
+    function frame(now){
+      if (token !== stAnimToken || stState !== "cleaning" || !stClean) return;
+      if (start == null) start = now;
+      var x = Math.min(1, (now - start) / 4600);
+      stClean.p = 0.92 * stSmoother(x);
+      if (tg && cache > 0){
+        var k = stClean.p / 0.92;
+        stDisp.harm = cache * (1 - k);
+        stDisp.used = Math.max(0, stClean.usedBefore - cache * k);
+        stDisp.free = stClean.freeBefore + cache * k;
+      }
+      stPaint(); stTexts();
+      if (x < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+    stClean.timer = setTimeout(function(){
+      if (stState !== "cleaning") return;
+      stAnimToken++; stClean = null; stState = "fail";
+      requestDeviceInfo(); renderStorageTab();
+    }, 20000);
+    try{
+      var h = stNativeCleanHandler();
+      if (h) h.postMessage({ action:"cleanStorage" });
+      else {
+        var r = window.UnbrokenDevice.cleanStorage();
+        if (r && typeof r.then === "function")
+          r.then(function(v){ window.onStorageCleaned(v); },
+                 function(){ window.onStorageCleaned(null); });
+        else if (r && typeof r === "object") window.onStorageCleaned(r);
+      }
+    }catch(e){
+      clearTimeout(stClean.timer); stAnimToken++;
+      stClean = null; stState = "fail"; stTexts();
+    }
+  }
+  $("stBtn").addEventListener("click", stStartClean);
+  $("stBtn").addEventListener("pointerdown", function(){
+    $("stBtn").classList.add("pressing");
+  });
+  ["pointerup","pointercancel","pointerleave"].forEach(function(ev){
+    $("stBtn").addEventListener(ev, function(){
+      $("stBtn").classList.remove("pressing");
+    });
+  });
+  renderStorageTab();
+
+
   /* bottom tabs */
   var TABS = [
     ["Optimize","speedo"],["Sensi","crosshair"],["Storage","database"],["Device","smartphone"]
@@ -3351,6 +4256,7 @@
     if (i === 0){
       $("optimizeView").style.display = "";
       $("sensiView").classList.remove("show");
+      $("storageView").classList.remove("show");
       $("placeholder").classList.remove("show");
       lastResumeAt = 0;
       resumeBackground(true);
@@ -3358,12 +4264,21 @@
       pauseHero();
       $("optimizeView").style.display = "none";
       $("placeholder").classList.remove("show");
+      $("storageView").classList.remove("show");
       $("sensiView").classList.add("show");
       sensiOnShow();
+    } else if (i === 2){
+      pauseHero();
+      $("optimizeView").style.display = "none";
+      $("sensiView").classList.remove("show");
+      $("placeholder").classList.remove("show");
+      $("storageView").classList.add("show");
+      storageOnShow();
     } else {
       pauseHero();
       $("optimizeView").style.display = "none";
       $("sensiView").classList.remove("show");
+      $("storageView").classList.remove("show");
       $("phTitle").textContent = t("tabs")[i].toUpperCase();
       $("phIcon").innerHTML = svg(TABS[i][1]);
       $("placeholder").classList.add("show");
@@ -3426,7 +4341,7 @@
     renderProfileNote();
     tabLabelEls.forEach(function(el, i){ el.textContent = t("tabs")[i]; });
     renderSensiTexts();
-    if (currentTab > 1)
+    if (currentTab === 3)
       $("phTitle").textContent = t("tabs")[currentTab].toUpperCase();
     if (lastDevice)
       renderDevice(lastDevice.name, lastDevice.specs,
