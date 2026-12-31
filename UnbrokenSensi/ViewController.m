@@ -7,6 +7,7 @@
 #import <CoreVideo/CoreVideo.h>
 #import <QuartzCore/QuartzCore.h>
 #include <mach/mach.h>
+#import <objc/message.h>
 #include <sys/utsname.h>
 
 @interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate>
@@ -584,8 +585,9 @@
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     [self.view.layer addSublayer:self.pipLayer];
-    self.pipController = [[AVPictureInPictureController alloc] initWithSampleBufferDisplayLayer:self.pipLayer
-                                                                                 playbackDelegate:self];
+    Class pipClass = NSClassFromString(@"AVPictureInPictureController");
+    id pipAlloc = ((id (*)(id, SEL))objc_msgSend)(pipClass, @selector(alloc));
+    self.pipController = ((id (*)(id, SEL, id, id))objc_msgSend)(pipAlloc, @selector(initWithSampleBufferDisplayLayer:playbackDelegate:), self.pipLayer, self);
     self.pipController.delegate = self;
     self.pipController.canStartPictureInPictureAutomaticallyFromInline = NO;
 }
