@@ -583,9 +583,9 @@
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
     if (self.pipController) { self.pipLayer.hidden = NO; return; }
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
-    self.pipLayer.frame = CGRectMake(12, 60, 96, 96);
+    self.pipLayer.frame = CGRectMake(12, 60, 150, 54);
     self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
-    self.pipLayer.cornerRadius = 18;
+    self.pipLayer.cornerRadius = 27;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     CMTimebaseRef tb=NULL; CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
@@ -606,7 +606,7 @@
     if (self.pipLayer.status == AVQueuedSampleBufferRenderingStatusFailed) {
         [self.pipLayer flush];
     }
-    const int W = 240, H = 240;
+    const int W = 480, H = 172;
     CVPixelBufferRef pixelBuffer = NULL;
     NSDictionary *attrs = @{(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
                             (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES};
@@ -619,12 +619,8 @@
     CGContextRef ctx = CGBitmapContextCreate(base, W, H, 8, bytesPerRow, space,
                                              kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     if (ctx) {
-        // Dark purple square, purple border.
         CGContextSetRGBFillColor(ctx, 0.05, 0.03, 0.10, 1);
         CGContextFillRect(ctx, CGRectMake(0, 0, W, H));
-        CGContextSetRGBStrokeColor(ctx, 0.55, 0.25, 1.0, 1);
-        CGContextSetLineWidth(ctx, 6);
-        CGContextStrokeRect(ctx, CGRectMake(3, 3, W - 6, H - 6));
         double fps = [metrics[@"fps"] doubleValue];
         double cpu = [metrics[@"cpuPercent"] doubleValue];
         double ram = [metrics[@"ramPercent"] doubleValue];
@@ -657,53 +653,79 @@
             [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
         }
 
+
         UIGraphicsPushContext(ctx);
         // Flip: bitmap context origin is bottom-left.
         CGContextTranslateCTM(ctx, 0, H);
         CGContextScaleCTM(ctx, 1, -1);
+        // Pill background + purple border (v3 shape)
+        CGFloat radius = entries.count == 1 ? H/2.0 : 52;
+        UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(4,4,W-8,H-8) cornerRadius:radius];
+        [[UIColor colorWithRed:0.05 green:0.03 blue:0.10 alpha:1] setFill]; [pill fill];
+        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 5; [pill stroke];
+        // Yuta avatar (app icon) in a circle on the left, red dot top-left
+        CGFloat avD = entries.count == 1 ? 104 : 92;
+        CGRect avRect = CGRectMake(22, (H-avD)/2, avD, avD);
+        UIImage *avatar = [UIImage imageNamed:@"AppIcon"];
+        if (!avatar) {
+            NSString *wwwPath = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
+            avatar = [UIImage imageWithContentsOfFile:[wwwPath stringByAppendingPathComponent:@"assets/app-icon.jpg"]];
+        }
+        CGContextSaveGState(ctx);
+        [[UIBezierPath bezierPathWithOvalInRect:avRect] addClip];
+        if (avatar) {
+            CGContextSaveGState(ctx);
+            CGContextTranslateCTM(ctx, 0, H); CGContextScaleCTM(ctx, 1, -1);
+            [avatar drawInRect:CGRectMake(avRect.origin.x, H-avRect.origin.y-avD, avD, avD)];
+            CGContextRestoreGState(ctx);
+        } else {
+            [[UIColor colorWithRed:0.45 green:0.2 blue:0.9 alpha:1] setFill];
+            [[UIBezierPath bezierPathWithOvalInRect:avRect] fill];
+        }
+        CGContextRestoreGState(ctx);
+        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke];
+        UIBezierPath *avRing = [UIBezierPath bezierPathWithOvalInRect:avRect]; avRing.lineWidth = 4; [avRing stroke];
+        [[UIColor colorWithRed:1 green:0.2 blue:0.25 alpha:1] setFill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(18,14,18,18)] fill];
+
         if (entries.count == 1) {
-            // Single metric: big value with its label underneath.
+            // FPS only pill: avatar + big value + label + mini bars
             NSArray *entry = entries.firstObject;
-            CGFloat valueFontSize = 88;
-            NSDictionary *numAttrs = nil;
-            CGSize numSize = CGSizeZero;
-            do {
-                numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:valueFontSize],
-                             NSForegroundColorAttributeName: entry[2]};
-                numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
-                if (numSize.width <= W - 24 || valueFontSize <= 48) break;
-                valueFontSize -= 8;
-            } while (YES);
-            [(NSString *)entry[0] drawAtPoint:CGPointMake((W - numSize.width) / 2, 52) withAttributes:numAttrs];
-            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:40],
+            CGFloat x = 22 + avD + 22;
+            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:92],
+                                       NSForegroundColorAttributeName: entry[2]};
+            CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
+            [(NSString *)entry[0] drawAtPoint:CGPointMake(x, (H-numSize.height)/2) withAttributes:numAttrs];
+            x += numSize.width + 14;
+            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:42],
                                          NSForegroundColorAttributeName: white};
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-            [(NSString *)entry[1] drawAtPoint:CGPointMake((W - labelSize.width) / 2, 164) withAttributes:labelAttrs];
-        } else {
-            // Multiple metrics: one smaller "LABEL value" line each,
-            // centred as a block in the square.
-            CGFloat fontSize = entries.count == 2 ? 46 : entries.count == 3 ? 42 : 38;
-            // Shrink until the widest line fits inside the square.
-            while (fontSize > 28) {
-                CGFloat widest = 0;
-                for (NSArray *entry in entries) {
-                    NSString *line = [NSString stringWithFormat:@"%@ %@", entry[1], entry[0]];
-                    CGSize size = [line sizeWithAttributes:
-                        @{NSFontAttributeName: [UIFont boldSystemFontOfSize:fontSize]}];
-                    widest = MAX(widest, size.width);
-                }
-                if (widest <= W - 24) break;
-                fontSize -= 4;
+            [(NSString *)entry[1] drawAtPoint:CGPointMake(x, (H-labelSize.height)/2 + 8) withAttributes:labelAttrs];
+            x += labelSize.width + 16;
+            // mini purple bars
+            [[UIColor colorWithRed:0.6 green:0.3 blue:1.0 alpha:1] setFill];
+            CGFloat barW = 11, gap = 7, baseY = H/2 + 30;
+            CGFloat heights[4] = {26, 40, 54, 68};
+            for (int i = 0; i < 4 && x + barW < W - 18; i++) {
+                UIBezierPath *bar = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, baseY-heights[i], barW, heights[i]) cornerRadius:5];
+                [bar fill]; x += barW + gap;
             }
-            CGFloat lineHeight = fontSize + 14;
-            CGFloat y = (H - lineHeight * entries.count) / 2;
-            for (NSArray *entry in entries) {
-                NSString *line = [NSString stringWithFormat:@"%@ %@", entry[1], entry[0]];
-                NSDictionary *attrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:fontSize],
-                                        NSForegroundColorAttributeName: entry[2]};
-                CGSize size = [line sizeWithAttributes:attrs];
-                [line drawAtPoint:CGPointMake((W - size.width) / 2, y) withAttributes:attrs];
-                y += lineHeight;
+        } else {
+            // Compact 2x2 grid right of avatar
+            CGFloat gridX = 22 + avD + 24;
+            CGFloat colW = (W - gridX - 20) / 2;
+            CGFloat rowH = (H - 28) / 2;
+            for (NSUInteger i = 0; i < entries.count; i++) {
+                NSArray *entry = entries[i];
+                CGFloat cx = gridX + (i % 2) * colW;
+                CGFloat cy = 14 + (i / 2) * rowH;
+                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:22],
+                                             NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
+                [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 20) withAttributes:labelAttrs];
+                CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
+                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:36],
+                                           NSForegroundColorAttributeName: entry[2]};
+                [(NSString *)entry[0] drawAtPoint:CGPointMake(cx + labelSize.width + 10, cy + 8) withAttributes:valAttrs];
             }
         }
         UIGraphicsPopContext();
