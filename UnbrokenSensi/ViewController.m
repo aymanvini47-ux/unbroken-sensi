@@ -655,14 +655,14 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 120, 34); self.pipLayer.frame = self.pipView.bounds; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 72, 72); self.pipLayer.frame = self.pipView.bounds; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 120, 34)];
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 72, 72)];
     self.pipView.backgroundColor = [UIColor clearColor];
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
     self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
-    self.pipLayer.cornerRadius = 17;
+    self.pipLayer.cornerRadius = 18;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspect;
     self.pipLayer.opaque = YES;
@@ -690,7 +690,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 480, H = 130;
+    const int W = 220, H = 220;
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -750,8 +750,9 @@
         CGContextTranslateCTM(ctx, 0, H);
         CGContextScaleCTM(ctx, 1, -1);
         // Small square-ish rectangle: Yuta logo as moving translucent background
-        CGFloat radius = 60;
-        UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(4,4,W-8,H-8) cornerRadius:radius];
+        CGFloat radius = 34;
+        CGRect pillRect = CGRectMake(10,(H-68)/2,W-20,68);
+        UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
         [[UIColor colorWithRed:0.05 green:0.03 blue:0.10 alpha:1] setFill]; [pill fill];
         static UIImage *yutaImg = nil;
         static dispatch_once_t yutaOnce;
@@ -764,12 +765,12 @@
             CGContextSaveGState(ctx);
             [pill addClip];
             double phase = [[NSDate date] timeIntervalSince1970];
-            CGFloat osc = (CGFloat)(sin(phase * 1.6) * 18.0); // Yuta oscillates left/right
-            CGFloat imgH = H * 1.6, imgW = imgH;
-            [yutaImg drawInRect:CGRectMake((W - imgW) / 2 + osc, (H - imgH) / 2, imgW, imgH)
+            CGFloat osc = (CGFloat)(sin(phase * 1.6) * 8.0); // Yuta oscillates left/right
+            CGFloat imgH = pillRect.size.height * 1.9, imgW = imgH;
+            [yutaImg drawInRect:CGRectMake((W - imgW) / 2 + osc, pillRect.origin.y + (pillRect.size.height - imgH) / 2, imgW, imgH)
                       blendMode:kCGBlendModeNormal alpha:0.42];
             [[UIColor colorWithRed:0.05 green:0.03 blue:0.12 alpha:0.45] setFill];
-            UIRectFill(CGRectMake(0, 0, W, H));
+            UIRectFill(pillRect);
             CGContextRestoreGState(ctx);
         }
         [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 4; [pill stroke];
@@ -778,9 +779,9 @@
         if (entries.count == 1) {
             // Only FPS counter over moving Yuta background: no bars, no delta
             NSArray *entry = entries.firstObject;
-            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:62],
+            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:42],
                                        NSForegroundColorAttributeName: entry[2]};
-            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:32],
+            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:22],
                                          NSForegroundColorAttributeName: white};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
@@ -790,18 +791,18 @@
             [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+14, (H-labelSize.height)/2+4) withAttributes:labelAttrs];
         } else {
             // Compact 2x2 grid over Yuta background
-            CGFloat gridX = 44;
-            CGFloat colW = (W - gridX - 20) / 2;
-            CGFloat rowH = 48;
+            CGFloat gridX = 24;
+            CGFloat colW = (W - gridX - 14) / 2;
+            CGFloat rowH = 30;
             for (NSUInteger i = 0; i < entries.count; i++) {
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
-                CGFloat cy = (H - rowH * 2) / 2 + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:16],
+                CGFloat cy = pillRect.origin.y + 4 + (i / 2) * rowH;
+                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:13],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
                 [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 12) withAttributes:labelAttrs];
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:24],
+                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:19],
                                            NSForegroundColorAttributeName: entry[2]};
                 NSString *valText = entry[0];
                 [valText drawAtPoint:CGPointMake(cx + labelSize.width + 8, cy + 4) withAttributes:valAttrs];
