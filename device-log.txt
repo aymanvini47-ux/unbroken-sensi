@@ -1,0 +1,12 @@
+getpwuid_r did not find a match for uid 501
+Timestamp               Ty Process[PID:TID]
+2026-12-31 05:05:45.377 Df HostApp[9029:75b6] [HOST] root view loaded bounds={{0, 0}, {375, 667}}
+2026-12-31 05:05:45.384 Df HostApp[9029:75b6] [HOST] scene connected, window=<UIWindow: 0x104d0b260; frame = (0 0; 375 667); gestureRecognizers = <NSArray: 0x600000c0dcb0>; layer = <UIWindowLayer: 0x60000170f980>>
+2026-12-31 05:05:48.450 Df HostApp[9029:75b6] (KKPhotoUI) [KKP] dylib v1.9 loaded (iOS 15-27)
+2026-12-31 05:05:48.456 Df HostApp[9029:75b6] (KKPhotoUI) [KKP] floating KK button installed
+2026-12-31 05:05:48.457 Df HostApp[9029:75b6] (KKPhotoUI) [KKP] didAutoOpen=0 attempts=0
+2026-12-31 05:05:48.457 Df HostApp[9029:75b6] (KKPhotoUI) [KKP] autoOpenAttempt left=20
+2026-12-31 05:05:48.457 Df HostApp[9029:75b6] (KKPhotoUI) [KKP] openHome top=<HostViewController: 0x104d0b600> view=<UIView: 0x104d0cf40; frame = (0 0; 375 667); autoresize = W+H; backgroundColor = UIExtendedSRGBColorSpace 0.05 0.15 0.45 1; layer = <CALayer: 0x600000c144e0>> window=<UIWindow: 0x104d0b260; frame = (0 0; 375 667); gestureRecognizers = <NSArray: 0x600000c0dcb0>; layer = <UIWindowLayer: 0x60000170f980>>
+2026-12-31 05:05:48.468 Df HostApp[9029:75b6] (KKPhotoUI) [KKP] presentViewController called
+2026-12-31 05:05:48.549 Df HostApp[9029:75b6] (KKPhotoUI) [KKP] interface presented, presented=<UINavigationController: 0x10505b800>
+2026-12-31 05:06:03.425 Df log[9707:0] [com.apple.log:] log run noninteractively, parent: 1699 (launchd_sim), args: 'log' 'show' '--last' '3m' '--style' 'compact' '--predicate' 'eventMessage CONTAINS "[KKP]" OR eventMessage CONTAINS "[HOST]"'
