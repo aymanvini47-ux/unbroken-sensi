@@ -737,10 +737,10 @@
   /* ===== STORAGE tab: exactly like approved preview v48 =====
      Modern cleaner dashboard: split ring (red full first, then
      green free, flat butt joints, no knobs), Smart Clean, compact
-     vertical Apps/Photos/Harmful rows, lowered purple ERASE
+     vertical Apps/Harmful rows, lowered purple ERASE
      button (press + shine + border glow, NO circle). All values
-     are the real native readings re-read on every entry; Apps,
-     Apps and Photos are protected by iOS and show a dash, never
+     are the real native readings re-read on every entry; Apps
+     is protected by iOS and shows a dash, never
      an invented size. Harmful / Dirty is the real cacheBytes. */
   #storageView{ display:none; position:relative; min-height:100%;
     overflow:hidden; flex-direction:column;
@@ -895,7 +895,6 @@
   .st-row-icon svg{ width:30px; height:30px; display:block; }
   .st-row-icon.apps{ background:rgba(88,40,160,.55); border-color:#c99aff; }
   .st-row-icon.files{ background:rgba(110,80,190,.45); border-color:#d9c2ff; }
-  .st-row-icon.photos{ background:rgba(150,30,160,.42); border-color:#f0abfc; }
   .st-row-icon.harmful{ background:rgba(120,16,40,.5); border-color:#ff8fa0; }
   .st-row-badge{ position:absolute; top:-7px; inset-inline-end:-7px; width:17px;
     height:17px; border-radius:50%; background:#ff4560; border:1.5px solid #fff;
@@ -914,7 +913,6 @@
   .st-row-track i{ display:block; height:100%; width:0%; border-radius:99px; }
   .st-row-track i.apps{ background:#a855f7; }
   .st-row-track i.files{ background:#c4b5fd; }
-  .st-row-track i.photos{ background:#e05af5; }
   .st-row-track i.harmful{ background:#ff4560; }
   .st-row-val{ flex:0 0 auto; text-align:end; direction:ltr; }
   .st-row-val .num{ font-family:Rajdhani,sans-serif; font-size:21px; font-weight:700;
@@ -1701,8 +1699,8 @@
       stPillExact:"AUTO DETECT · {name} · EXACT",
       stPillWeb:"AUTO DETECT · {name} · IPA VERSION",
       stDirty:"DIRTY SPACE {v}", stDirtOnly:"DIRT ONLY · NO BURN",
-      stApps:"Apps", stPhotos:"Photos", stHarmful:"Harmful / Dirty",
-      stProtectedNote:"iOS protects other apps, so Apps and Photos sizes cannot be read. Harmful / Dirty is this app's real cache and temp space — the cleaning really erases it.",
+      stApps:"Apps", stHarmful:"Harmful / Dirty",
+      stProtectedNote:"iOS protects other apps, so the Apps size cannot be read. Harmful / Dirty is this app's real cache and temp space — the cleaning really erases it.",
       stErase:"ERASE DIRTY SPACE", stEraseV:"ERASE DIRTY SPACE · {v}",
       stErasing:"ERASING… {p}%", stErasingFreed:"ERASING… {p}% · +{v} FREED",
       stDone:"DONE · DIRTY SPACE ERASED", stDoneFreed:"DONE · +{v} FREED",
@@ -1718,9 +1716,8 @@
       stSmartErasing:"Erasing dirty space · {p}%",
       stSmartDone:"DONE · freed {v} · empty space ready",
       stSmartDoneGeneric:"DONE · empty space ready",
-      stProtectedNoteShort:"iOS protects Apps and Photos sizes",
+      stProtectedNoteShort:"iOS protects the Apps size",
       stAppsDesc:"Largest apps first · protected by iOS", stAppsDescKnown:"Largest apps first · on this device",
-      stPhotosDesc:"Similar & duplicates · protected by iOS", stPhotosDescKnown:"Similar & duplicates · on this device", stPhotosDescDenied:"Tap to allow Photos",
       stHarmfulDesc:"Junk · harmful · cache",
       stCleanedDesc:"Cleaned · nothing harmful",
       stErasingBtn:"ERASING DIRTY SPACE · {p}%",
@@ -1776,8 +1773,8 @@
       stPillExact:"DETECÇÃO AUTO · {name} · EXATO",
       stPillWeb:"DETECÇÃO AUTO · {name} · VERSÃO IPA",
       stDirty:"ESPAÇO SUJO {v}", stDirtOnly:"SÓ SUJEIRA · SEM QUEIMA",
-      stApps:"Apps", stPhotos:"Fotos", stHarmful:"Prejudicial / Sujo",
-      stProtectedNote:"O iOS protege os outros apps, então os tamanhos de Apps e Fotos não podem ser lidos. Prejudicial / Sujo é o cache e os temporários reais deste app — a limpeza apaga de verdade.",
+      stApps:"Apps", stHarmful:"Prejudicial / Sujo",
+      stProtectedNote:"O iOS protege os outros apps, então o tamanho de Apps não pode ser lido. Prejudicial / Sujo é o cache e os temporários reais deste app — a limpeza apaga de verdade.",
       stErase:"APAGAR ESPAÇO SUJO", stEraseV:"APAGAR ESPAÇO SUJO · {v}",
       stErasing:"APAGANDO… {p}%", stErasingFreed:"APAGANDO… {p}% · +{v} LIBERADO",
       stDone:"PRONTO · ESPAÇO SUJO APAGADO", stDoneFreed:"PRONTO · +{v} LIBERADO",
@@ -1793,9 +1790,8 @@
       stSmartErasing:"Apagando espaço sujo · {p}%",
       stSmartDone:"PRONTO · liberou {v} · espaço vazio pronto",
       stSmartDoneGeneric:"PRONTO · espaço vazio pronto",
-      stProtectedNoteShort:"O iOS protege os tamanhos de Apps e Fotos",
+      stProtectedNoteShort:"O iOS protege o tamanho de Apps",
       stAppsDesc:"Maiores apps primeiro · protegido pelo iOS", stAppsDescKnown:"Maiores apps primeiro · neste dispositivo",
-      stPhotosDesc:"Semelhantes e duplicadas · protegido pelo iOS", stPhotosDescKnown:"Semelhantes e duplicadas · neste dispositivo", stPhotosDescDenied:"Toque para permitir Fotos",
       stHarmfulDesc:"Lixo · prejudicial · cache",
       stCleanedDesc:"Limpo · nada prejudicial",
       stErasingBtn:"APAGANDO ESPAÇO SUJO · {p}%",
@@ -1851,8 +1847,8 @@
       stPillExact:"كشف تلقائي · {name} · دقيق",
       stPillWeb:"كشف تلقائي · {name} · نسخة IPA",
       stDirty:"المساحة المتسخة {v}", stDirtOnly:"وسخ فقط · بلا حرق",
-      stApps:"التطبيقات", stPhotos:"الصور", stHarmful:"المضرة / المتسخة",
-      stProtectedNote:"iOS يحمي التطبيقات الأخرى، فلا يمكن قراءة أحجام التطبيقات والصور. المضرة / المتسخة هي كاش هذا التطبيق وملفاته المؤقتة الحقيقية — والتنظيف يمسحها فعلًا.",
+      stApps:"التطبيقات", stHarmful:"المضرة / المتسخة",
+      stProtectedNote:"iOS يحمي التطبيقات الأخرى، فلا يمكن قراءة حجم التطبيقات. المضرة / المتسخة هي كاش هذا التطبيق وملفاته المؤقتة الحقيقية — والتنظيف يمسحها فعلًا.",
       stErase:"مسح المساحة المتسخة", stEraseV:"مسح المساحة المتسخة · {v}",
       stErasing:"جارٍ المسح… {p}%", stErasingFreed:"جارٍ المسح… {p}% · +{v} تحرّر",
       stDone:"تم · مُسحت المساحة المتسخة", stDoneFreed:"تم · +{v} تحرّر",
@@ -1868,9 +1864,8 @@
       stSmartErasing:"جارٍ مسح المساحة المتسخة · {p}%",
       stSmartDone:"تم · تحرّر {v} · المساحة الفارغة جاهزة",
       stSmartDoneGeneric:"تم · المساحة الفارغة جاهزة",
-      stProtectedNoteShort:"iOS يحمي أحجام التطبيقات والصور",
+      stProtectedNoteShort:"iOS يحمي حجم التطبيقات",
       stAppsDesc:"أكبر التطبيقات أولًا · محمي من iOS", stAppsDescKnown:"أكبر التطبيقات أولًا · على هذا الجهاز",
-      stPhotosDesc:"متشابهة ومكررة · محمي من iOS", stPhotosDescKnown:"متشابهة ومكررة · على هذا الجهاز", stPhotosDescDenied:"اضغط للسماح بالصور",
       stHarmfulDesc:"زائد · مضر · كاش",
       stCleanedDesc:"نظيف · لا شيء مضر",
       stErasingBtn:"جارٍ مسح المساحة المتسخة · {p}%",
@@ -2474,8 +2469,6 @@
   /* Shared automatic storage: Optimize now, Storage tab later — same real values. */
   var sharedStorage = { totalBytes:null, usedBytes:null, freeBytes:null,
                         cacheBytes:null, appsBytes:null, filesBytes:null,
-                        photosBytes:null, photosDenied:false,
-                        photosAuthorized:null,
                         source:null, updatedAt:null };
   window.UnbrokenSharedStorage = sharedStorage;
   window.getUnbrokenStorage = function(){ return sharedStorage; };
@@ -2486,8 +2479,6 @@
         totalBytes:sharedStorage.totalBytes, usedBytes:sharedStorage.usedBytes,
         freeBytes:sharedStorage.freeBytes, cacheBytes:sharedStorage.cacheBytes,
         appsBytes:sharedStorage.appsBytes, filesBytes:sharedStorage.filesBytes,
-        photosBytes:sharedStorage.photosBytes,
-        photosAuthorized:sharedStorage.photosAuthorized,
         source:sharedStorage.source } }));
     }catch(e){}
   }
@@ -2532,16 +2523,12 @@
     sharedStorage.freeBytes = freeB;
     if (cacheB != null && isFinite(cacheB) && cacheB >= 0)
       sharedStorage.cacheBytes = cacheB;
-    if (breakdown) ["appsBytes","filesBytes","photosBytes"].forEach(function(k){
+    if (breakdown) ["appsBytes","filesBytes"].forEach(function(k){
       var v = breakdown[k];
       if (v != null && isFinite(v) && v >= 0) sharedStorage[k] = v;
       else if (breakdown._clear && breakdown._clear[k])
         sharedStorage[k] = null; /* explicitly denied/absent: no stale GB */
     });
-    if (breakdown && breakdown._photosDenied != null)
-      sharedStorage.photosDenied = !!breakdown._photosDenied;
-    if (breakdown && breakdown._photosAuthorized != null)
-      sharedStorage.photosAuthorized = !!breakdown._photosAuthorized;
     sharedStorage.source = "native";
     sharedStorage.updatedAt = Date.now();
     renderStorage(); publishStorage();
@@ -2654,7 +2641,7 @@
       cache = toCacheBytes(pickField(d, ["cacheBytes","appCacheBytes",
                                          "dirtyBytes","harmfulBytes"]));
     /* Per-category breakdown for the Storage rows, in exact bytes:
-       appsBytes / filesBytes / photosBytes (cacheBytes = Harmful),
+       appsBytes / filesBytes (cacheBytes = Harmful),
        wherever the native side puts them. A plain number is bytes,
        never rescaled; 0 is a real reading. */
     var bd = [d.breakdown, d.storageBreakdown, d.categories,
@@ -2668,17 +2655,13 @@
     }
     var breakdown = {
       appsBytes:   catBytes(["appsBytes","appBytes","applicationsBytes"]),
-      filesBytes:  catBytes(["filesBytes","documentsBytes","docsBytes"]),
-      photosBytes: catBytes(["photosBytes","photoBytes","mediaBytes"])
+      filesBytes:  catBytes(["filesBytes","documentsBytes","docsBytes"])
     };
     if (cache == null && bd)
       cache = toCacheBytes(pickField(bd, ["cacheBytes","appCacheBytes",
                                           "dirtyBytes","harmfulBytes"]));
-    /* Photos permission, asked at app start: show the Photos size
-       only when authorized. A denied/restricted/not-yet-asked
-       status — or an explicit photosBytes:null — clears any older
-       value so the row falls back to a dash, never a stale GB.
-       Same explicit-null clearing for Apps/Files. */
+    /* Explicit-null clearing: a category sent as null clears any
+       older value so its row falls back to a dash, never stale GB. */
     function ownNull(names){
       return [st, d, bd].some(function(o){
         return o && names.some(function(n){
@@ -2686,64 +2669,19 @@
         });
       });
     }
-    var permRaw = pickField(st, ["photosAuthorized","photosPermission",
-      "photoPermission","photosAccess","photosPermissionStatus"]);
-    if (permRaw == null) permRaw = pickField(d, ["photosAuthorized",
-      "photosPermission","photoPermission","photosAccess",
-      "photosPermissionStatus"]);
-    if (permRaw == null && bd) permRaw = pickField(bd, ["photosAuthorized",
-      "photosPermission","photoPermission","photosAccess",
-      "photosPermissionStatus"]);
-    var perm = permRaw == null ? null : String(permRaw).toLowerCase();
-    var photosDenied = permRaw === false ||
-      perm === "false" || perm === "denied" || perm === "restricted" ||
-      perm === "notdetermined" || perm === "not_determined" ||
-      perm === "none";
-    var photosAllowed = permRaw === true || perm === "true" ||
-      perm === "authorized" || perm === "granted" || perm === "limited" ||
-      perm === "allowed";
     breakdown._clear = {
       appsBytes: ownNull(["appsBytes","appBytes","applicationsBytes"]),
-      filesBytes: ownNull(["filesBytes","documentsBytes","docsBytes"]),
-      photosBytes: photosDenied ||
-        ownNull(["photosBytes","photoBytes","mediaBytes"])
+      filesBytes: ownNull(["filesBytes","documentsBytes","docsBytes"])
     };
-    if (photosDenied){
-      /* photosAuthorized:false — no size is shown; the Photos row
-         reads "Tap to allow Photos" and tapping it re-posts
-         requestStorageBreakdown so native opens permission/settings */
-      breakdown.photosBytes = null;
-      breakdown._photosDenied = true;
-      breakdown._photosAuthorized = false;
-    } else if (photosAllowed){
-      breakdown._photosDenied = false;
-      breakdown._photosAuthorized = true;
-    } else if (breakdown.photosBytes != null &&
-               !(breakdown.photosBytes === 0 &&
-                 sharedStorage.photosBytes > 0)){
-      /* a real size arrived without an explicit status: authorized.
-         A bare 0 with no status never overwrites a known real size
-         (a generic device-info push must not blank Photos to
-         0.00 GB); an explicit authorized 0 still shows as 0. */
-      breakdown._photosDenied = false;
-      breakdown._photosAuthorized = true;
-    } else if (breakdown.photosBytes === 0 &&
-               sharedStorage.photosBytes > 0){
-      breakdown.photosBytes = null; /* keep the known real size */
-    }
-    if (!updateSharedStorage(total, used, free, cache, breakdown)){
+if (!updateSharedStorage(total, used, free, cache, breakdown)){
       /* breakdown-only push: keep the real row values even before
          a total/used/free reading arrives with them */
       if (cache != null) sharedStorage.cacheBytes = cache;
-      ["appsBytes","filesBytes","photosBytes"].forEach(function(k){
+      ["appsBytes","filesBytes"].forEach(function(k){
         if (breakdown[k] != null) sharedStorage[k] = breakdown[k];
         else if (breakdown._clear && breakdown._clear[k])
           sharedStorage[k] = null;
       });
-      if (breakdown._photosDenied != null)
-        sharedStorage.photosDenied = !!breakdown._photosDenied;
-      if (breakdown._photosAuthorized != null)
-        sharedStorage.photosAuthorized = !!breakdown._photosAuthorized;
       if (sharedStorage.source !== "native") renderStorage();
       else if (typeof renderStorageTab === "function") renderStorageTab();
     }
@@ -4172,8 +4110,8 @@
 
   /* ===== STORAGE tab (approved preview v48) =====
      Real readings only: device name + total/used/free and the
-     per-category breakdown (appsBytes / filesBytes / photosBytes /
-     cacheBytes) come from window.UnbrokenDevice (onDeviceInfo) and
+     per-category breakdown (appsBytes / cacheBytes) come from
+     window.UnbrokenDevice (onDeviceInfo) and
      are re-read on every entry, tab switch, focus and return
      (requestDeviceInfo hooks above; storageOnShow also posts the
      requestStorageBreakdown handler). Each row shows its real GB,
@@ -4203,15 +4141,6 @@
       + '<path d="M5 41h52" stroke="#6d28d9" stroke-width="2.5"/>'
       + '<rect x="16" y="45" width="16" height="4" rx="2" fill="#fff"/>'
       + '<circle cx="48.5" cy="47" r="2.6" fill="#fff"/></svg>',
-    photos:'<svg viewBox="0 0 62 62" aria-hidden="true">'
-      + '<rect x="6" y="11" width="50" height="40" rx="8" fill="#180f3a" stroke="#fff" stroke-width="3.5"/>'
-      + '<rect x="10" y="15" width="42" height="14" rx="5" fill="#4a2c8c"/>'
-      + '<circle cx="43.5" cy="22.5" r="6" fill="#966050" opacity=".8"/><circle cx="43.5" cy="22.5" r="4" fill="#ffd65a"/>'
-      + '<path d="M10 47l12-20 7 10 6-8 17 18z" fill="#34b478"/>'
-      + '<path d="M18.5 31.5L22 27l3.5 4.5-2.5 2-1.5-1.5L20 33.5z" fill="#fff"/>'
-      + '<path d="M32 33l3-4 3 4-2 2-1-1-1 1z" fill="#fff"/>'
-      + '<path d="M10 47l16-8 14 5 12-3v6H10z" fill="#228c5c"/>'
-      + '<path d="M10 47h42" stroke="#fff" stroke-width="2.5"/></svg>',
     harmful:'<svg viewBox="0 0 62 62" aria-hidden="true">'
       + '<path d="M31 5l21 8v18c0 12-9 21-21 26C19 52 10 43 10 31V13z" fill="#ff7896"/>'
       + '<path d="M31 9l17 6.5V31c0 10-7.5 17.5-17 22C21.5 48.5 14 41 14 31V15.5z" fill="#5c0c28"/>'
@@ -4224,7 +4153,6 @@
   };
   var ST_ROWS = [
     { key:"apps", nameKey:"stApps", descKey:"stAppsDesc" },
-    { key:"photos", nameKey:"stPhotos", descKey:"stPhotosDesc" },
     { key:"harmful", nameKey:"stHarmful", descKey:"stHarmfulDesc" }
   ];
   var stRowEls = {};
@@ -4252,7 +4180,7 @@
   })();
 
   var stState = "idle"; /* idle | cleaning | done | fail | web */
-  var stDisp = { used:0, free:0, harm:0, apps:0, files:0, photos:0 };
+  var stDisp = { used:0, free:0, harm:0, apps:0, files:0 };
   var stHasDisp = false, stEntryPending = false, stAnimToken = 0;
   var stClean = null, stFreedBytes = null, stDoneAt = 0, stWebTimer = null;
   var ST_RING_C = 2 * Math.PI * 47;
@@ -4274,22 +4202,19 @@
     if (s.source !== "native" || !s.totalBytes) return null;
     return { total:s.totalBytes, used:s.usedBytes, free:s.freeBytes,
              harm:s.cacheBytes, apps:s.appsBytes,
-             files:s.filesBytes,
-             photos:s.photosAuthorized === false ? null : s.photosBytes };
+             files:s.filesBytes };
   }
   /* Row value right now: the animated figure while a tween owns
      the numbers, otherwise the latest native reading itself — so
      a category the native side sent never falls back to a dash. */
   var ST_ROW_FIELD = { apps:"appsBytes", files:"filesBytes",
-                       photos:"photosBytes", harmful:"cacheBytes" };
+                       harmful:"cacheBytes" };
   function stRowBytes(key){
     var tg = stTarget();
     if (tg && stHasDisp){
       var dispKey = key === "harmful" ? "harm" : key;
       if (tg[dispKey] != null) return stDisp[dispKey];
     }
-    if (key === "photos" && sharedStorage.photosAuthorized === false)
-      return null;
     return sharedStorage[ST_ROW_FIELD[key]];
   }
   function stFmtNumGB(bytes){ /* category rows always read in GB */
@@ -4372,30 +4297,10 @@
       els.name.textContent = t(r.nameKey);
       if (r.key === "harmful" && stState === "done")
         els.desc.textContent = t("stCleanedDesc");
-      else if (r.key === "photos" &&
-               sharedStorage.photosAuthorized === false)
-        els.desc.textContent = t("stPhotosDescDenied");
-      else if (r.key === "photos" &&
-               sharedStorage.photosAuthorized === true)
-        els.desc.textContent = t("stPhotosDescKnown");
       else if (r.key !== "harmful" &&
                sharedStorage[ST_ROW_FIELD[r.key]] != null)
         els.desc.textContent = t(r.descKey + "Known");
       else els.desc.textContent = t(r.descKey);
-      if (r.key === "photos"){
-        /* tappable only while Photos is not authorized */
-        var tappable = sharedStorage.photosAuthorized === false;
-        els.el.style.cursor = tappable ? "pointer" : "";
-        if (tappable){
-          els.el.setAttribute("role", "button");
-          els.el.setAttribute("tabindex", "0");
-          els.el.setAttribute("aria-label", t("stPhotosDescDenied"));
-        } else {
-          els.el.removeAttribute("role");
-          els.el.removeAttribute("tabindex");
-          els.el.removeAttribute("aria-label");
-        }
-      }
     });
     var done = stState === "done";
     $("stHero").classList.toggle("done", done);
@@ -4456,14 +4361,12 @@
 
   function stTweenTo(tg, entry){
     var token = ++stAnimToken;
-    var from = entry ? { used:0, free:0, harm:0, apps:0, files:0, photos:0 }
+    var from = entry ? { used:0, free:0, harm:0, apps:0, files:0 }
                      : { used:stDisp.used, free:stDisp.free, harm:stDisp.harm,
-                         apps:stDisp.apps, files:stDisp.files,
-                         photos:stDisp.photos };
+                         apps:stDisp.apps, files:stDisp.files };
     var to = { used:tg.used, free:tg.free, harm:tg.harm == null ? 0 : tg.harm,
                apps:tg.apps == null ? 0 : tg.apps,
-               files:tg.files == null ? 0 : tg.files,
-               photos:tg.photos == null ? 0 : tg.photos };
+               files:tg.files == null ? 0 : tg.files };
     var dur = entry ? 1900 : 650, start = null;
     stHasDisp = true;
     function frame(now){
@@ -4477,7 +4380,6 @@
         stDisp.harm = from.harm + (to.harm - from.harm) * rk;
         stDisp.apps = from.apps + (to.apps - from.apps) * rk;
         stDisp.files = from.files + (to.files - from.files) * rk;
-        stDisp.photos = from.photos + (to.photos - from.photos) * rk;
         stDisp.free = from.free + (to.free - from.free) * gk;
       } else {
         var k = stEase(x);
@@ -4486,7 +4388,6 @@
         stDisp.harm = from.harm + (to.harm - from.harm) * k;
         stDisp.apps = from.apps + (to.apps - from.apps) * k;
         stDisp.files = from.files + (to.files - from.files) * k;
-        stDisp.photos = from.photos + (to.photos - from.photos) * k;
       }
       stPaint();
       if (stState === "cleaning" || stState === "done") stTexts();
@@ -4512,24 +4413,16 @@
       stTweenTo(tg, true);
     } else if (!stHasDisp){
       stDisp = { used:tg.used, free:tg.free, harm:tg.harm || 0,
-                 apps:tg.apps || 0, files:tg.files || 0,
-                 photos:tg.photos || 0 };
+                 apps:tg.apps || 0, files:tg.files || 0 };
       stHasDisp = true; stPaint(); stTexts();
     } else {
       stTweenTo(tg, false);
     }
   }
 
-  function requestStorageBreakdown(openPhotosPermission){
+  function requestStorageBreakdown(){
     var posted = false;
-    /* a tap on the Photos row (photosAuthorized:false) carries the
-       flag so native opens the Photos permission prompt / Settings;
-       routine start/entry refreshes post without it */
     var payload = { action:"requestStorageBreakdown" };
-    if (openPhotosPermission){
-      payload.openPhotosPermission = true;
-      payload.requestPhotosPermission = true;
-    }
     try{
       var h = window.webkit && window.webkit.messageHandlers &&
               window.webkit.messageHandlers.requestStorageBreakdown;
@@ -4547,9 +4440,8 @@
     }catch(e){}
     return posted;
   }
-  /* Permission at the beginning: ask for the breakdown (and with
-     it Photos access) as soon as the app starts, not only when
-     Storage is first opened; if the native bridge is not up yet,
+  /* Ask for the breakdown as soon as the app starts, not only
+     when Storage is first opened; if the native bridge is not up yet,
      ask the moment it announces itself, retrying briefly until
      the request really reaches native. Storage entry re-asks
      every time so the GB values stay fresh per device/entry. */
@@ -4566,34 +4458,9 @@
       }, ms);
     });
   }
-  /* Photos row tap: only while photosAuthorized is false. Posts
-     requestStorageBreakdown so native opens permission/settings;
-     on return to the app the breakdown is re-read once, so an
-     authorized photosBytes replaces "Tap to allow Photos" with
-     the real size via onDeviceInfo. */
-  var stPhotosTapPending = false;
-  function stPhotosRowTap(){
-    if (sharedStorage.photosAuthorized !== false) return;
-    stPhotosTapPending = true;
-    requestStorageBreakdown(true);
-  }
-  stRowEls.photos.el.addEventListener("click", stPhotosRowTap);
-  stRowEls.photos.el.addEventListener("keydown", function(ev){
-    if (ev.key === "Enter" || ev.key === " "){
-      ev.preventDefault(); stPhotosRowTap();
-    }
-  });
-  function stPhotosReturnRefresh(){
-    if (!stPhotosTapPending || document.hidden) return;
-    stPhotosTapPending = false;
-    requestDeviceInfo();
-    requestStorageBreakdown();
-  }
-  document.addEventListener("visibilitychange", stPhotosReturnRefresh);
-  window.addEventListener("pageshow", stPhotosReturnRefresh);
   function storageOnShow(){
     requestDeviceInfo(); /* re-read device + storage on every entry */
-    requestStorageBreakdown(); /* fresh Apps/Photos/Harmful GB */
+    requestStorageBreakdown(); /* fresh Apps/Harmful GB */
     stEntryPending = true;
     var view = $("storageView");
     view.classList.remove("enter");
@@ -4662,7 +4529,7 @@
       /* native may send the fresh device/storage with the callback */
       if (d.storage || d.totalBytes != null || d.freeBytes != null ||
           d.cacheBytes != null || d.appsBytes != null ||
-          d.filesBytes != null || d.photosBytes != null ||
+          d.filesBytes != null ||
           d.breakdown || d.modelIdentifier || d.name)
         applyNative(d);
     }
