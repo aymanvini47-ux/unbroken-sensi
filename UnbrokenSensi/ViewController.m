@@ -29,8 +29,8 @@
 @property (nonatomic, assign) unsigned long long prevCpuUsed;
 @property (nonatomic, assign) unsigned long long prevCpuTotal;
 @property (nonatomic, strong) AVPlayerLayer *pipLayer;
-@property (nonatomic, strong) AVQueuePlayer *pipPlayer;
-@property (nonatomic, strong) AVPlayerLooper *pipLooper;
+@property (nonatomic, strong) AVPlayer *pipPlayer;
+@property (nonatomic, assign) NSTimeInterval pipLastRefresh;
 @property (nonatomic, assign) BOOL pipGenerating;
 @property (nonatomic, assign) NSInteger pipStartAttempts;
 @property (nonatomic, strong) AVPictureInPictureController *pipController;
@@ -542,6 +542,37 @@
         NSString *js = [NSString stringWithFormat:@"if (window.onFPSMetrics) window.onFPSMetrics(%@);", json];
         [self.webView evaluateJavaScript:js completionHandler:nil];
     }
+    [self refreshOverlayInBackgroundIfNeeded:m];
+}
+
+// While PiP is active over Free Fire, regenerate the pill video every
+// ~6s with fresh CPU/RAM/temp (device FPS = screen refresh rate) and
+// swap the player item in place. Audio+PiP background modes keep the
+// metrics timer running; if iOS suspends us, the loop simply keeps
+// playing the last values.
+- (void)refreshOverlayInBackgroundIfNeeded:(NSDictionary *)metrics {
+    if (!self.pipController.isPictureInPictureActive || self.pipGenerating) return;
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    if (now - self.pipLastRefresh < 6.0) return;
+    self.pipLastRefresh = now;
+    CVPixelBufferRef frame = NULL;
+    @try { frame = [self renderOverlayPixelBufferWithMetrics:metrics]; }
+    @catch (NSException *e) { frame = NULL; }
+    if (!frame) return;
+    self.pipGenerating = YES;
+    [self writeOverlayVideoFromFrame:frame completion:^(NSURL *url) {
+        self.pipGenerating = NO;
+        if (!url || !self.pipPlayer) return;
+        AVPlayerItem *item = [AVPlayerItem playerItemWithURL:url];
+        [self.pipPlayer replaceCurrentItemWithPlayerItem:item];
+        [self.pipPlayer play];
+    }];
+}
+
+- (void)pipItemEnded:(NSNotification *)note {
+    if (note.object != self.pipPlayer.currentItem) return;
+    [self.pipPlayer seekToTime:kCMTimeZero];
+    [self.pipPlayer play];
 }
 
 - (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame {
@@ -617,16 +648,17 @@
     }
     [self.pipPlayer pause];
     [self.pipLayer removeFromSuperlayer];
-    self.pipLooper = nil;
     self.pipPlayer = nil;
     self.pipLayer = nil;
     self.pipController = nil;
 
     AVPlayerItem *item = [AVPlayerItem playerItemWithURL:url];
-    self.pipPlayer = [AVQueuePlayer queuePlayerWithItems:@[item]];
+    self.pipPlayer = [AVPlayer playerWithPlayerItem:item];
     self.pipPlayer.muted = YES;
     self.pipPlayer.actionAtItemEnd = AVPlayerActionAtItemEndNone;
-    self.pipLooper = [AVPlayerLooper playerLooperWithPlayer:self.pipPlayer templateItem:item];
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemDidPlayToEndTimeNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(pipItemEnded:)
+        name:AVPlayerItemDidPlayToEndTimeNotification object:nil];
     self.pipLayer = [AVPlayerLayer playerLayerWithPlayer:self.pipPlayer];
     self.pipLayer.frame = CGRectMake(12, 60, 150, 54);
     self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
@@ -639,6 +671,7 @@
     if (@available(iOS 14.0, *)) {
         self.pipController.canStartPictureInPictureAutomaticallyFromInline = NO;
     }
+    self.pipLastRefresh = [NSDate timeIntervalSinceReferenceDate];
     [self.pipPlayer play];
 }
 
@@ -747,7 +780,7 @@
     if (ctx) {
         CGContextSetRGBFillColor(ctx, 0.05, 0.03, 0.10, 1);
         CGContextFillRect(ctx, CGRectMake(0, 0, W, H));
-        double fps = [metrics[@"fps"] doubleValue];
+        double fps = [metrics[@"maxFps"] doubleValue] > 0 ? [metrics[@"maxFps"] doubleValue] : [metrics[@"fps"] doubleValue]; // device FPS
         double cpu = [metrics[@"cpuPercent"] doubleValue];
         double ram = [metrics[@"ramPercent"] doubleValue];
         double temp = [metrics[@"temperatureEstimateC"] doubleValue];
