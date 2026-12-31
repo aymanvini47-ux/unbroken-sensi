@@ -637,14 +637,14 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; if (@available(iOS 14.0, *)) self.pipController.requiresLinearPlayback = YES; self.pipView.frame = CGRectMake(8, 44, 96, 28); self.pipLayer.frame = self.pipView.bounds; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 108, 40)];
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 96, 28)];
     self.pipView.backgroundColor = [UIColor clearColor];
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
     self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
-    self.pipLayer.cornerRadius = 20;
+    self.pipLayer.cornerRadius = 14;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspect;
     self.pipLayer.opaque = YES;
@@ -672,7 +672,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 480, H = 172;
+    const int W = 480, H = 110;
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -707,10 +707,7 @@
             if ([key isEqualToString:@"fps"]) {
                 double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
                 UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
-                double delta = self.previousOverlayFPS > 0 ? round(fps) - round(self.previousOverlayFPS) : 0;
-                NSString *deltaText = delta > 0 ? [NSString stringWithFormat:@"+%d", (int)delta]
-                                    : delta < 0 ? [NSString stringWithFormat:@"%d", (int)delta] : @"0";
-                [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c, deltaText]];
+                [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
             } else if ([key isEqualToString:@"cpu"]) {
                 UIColor *c = cpu < 60 ? green : cpu < 85 ? yellow : red;
                 [entries addObject:@[[NSString stringWithFormat:@"%d%%", (int)round(cpu)], @"CPU", c]];
@@ -725,7 +722,7 @@
         if (entries.count == 0) {
             double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
             UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
-            [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c, @"0"]];
+            [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
         }
         self.previousOverlayFPS = fps;
 
@@ -735,83 +732,50 @@
         CGContextTranslateCTM(ctx, 0, H);
         CGContextScaleCTM(ctx, 1, -1);
         // Pill background + purple border (v3 shape)
-        CGFloat radius = entries.count == 1 ? H/2.0 : 52;
+        CGFloat radius = entries.count == 1 ? H/2.0 : 36;
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(4,4,W-8,H-8) cornerRadius:radius];
         [[UIColor colorWithRed:0.05 green:0.03 blue:0.10 alpha:1] setFill]; [pill fill];
-        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 5; [pill stroke];
-        // Yuta avatar (app icon) in a circle on the left, red dot top-left
-        CGFloat avD = entries.count == 1 ? 70 : 62;
-        CGRect avRect = CGRectMake(22, (H-avD)/2, avD, avD);
-        UIImage *avatar = [UIImage imageNamed:@"AppIcon"];
-        if (!avatar) {
-            NSString *wwwPath = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
-            avatar = [UIImage imageWithContentsOfFile:[wwwPath stringByAppendingPathComponent:@"assets/app-icon.jpg"]];
-            if (!avatar) avatar = [UIImage imageWithContentsOfFile:[[NSBundle mainBundle] pathForResource:@"AppIcon60x60@2x" ofType:@"png"]];
-        }
-        CGContextSaveGState(ctx);
-        [[UIBezierPath bezierPathWithOvalInRect:avRect] addClip];
-        if (avatar) {
-            CGContextSaveGState(ctx);
-            CGContextTranslateCTM(ctx, 0, H); CGContextScaleCTM(ctx, 1, -1);
-            [avatar drawInRect:CGRectMake(avRect.origin.x, H-avRect.origin.y-avD, avD, avD)];
-            CGContextRestoreGState(ctx);
-        } else {
-            [[UIColor colorWithRed:0.45 green:0.2 blue:0.9 alpha:1] setFill];
-            [[UIBezierPath bezierPathWithOvalInRect:avRect] fill];
-        }
-        CGContextRestoreGState(ctx);
-        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke];
-        UIBezierPath *avRing = [UIBezierPath bezierPathWithOvalInRect:avRect]; avRing.lineWidth = 4; [avRing stroke];
-        [[UIColor colorWithRed:1 green:0.2 blue:0.25 alpha:1] setFill];
-        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(18,14,18,18)] fill];
+        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 4; [pill stroke];
 
         if (entries.count == 1) {
-            // FPS only pill: avatar + big value + label + mini bars
+            // FPS only pill: counter + label + mini bars, no logo, no delta
             NSArray *entry = entries.firstObject;
-            CGFloat x = 22 + avD + 22;
-            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:62],
+            CGFloat x = 118;
+            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:48],
                                        NSForegroundColorAttributeName: entry[2]};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             [(NSString *)entry[0] drawAtPoint:CGPointMake(x, (H-numSize.height)/2) withAttributes:numAttrs];
             x += numSize.width + 14;
-            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:30],
+            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:24],
                                          NSForegroundColorAttributeName: white};
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
             [(NSString *)entry[1] drawAtPoint:CGPointMake(x, (H-labelSize.height)/2 + 8) withAttributes:labelAttrs];
             x += labelSize.width + 10;
-            if (entry.count > 3) {
-                NSString *d = entry[3];
-                UIColor *dc = [d hasPrefix:@"+"] ? green : [d hasPrefix:@"-"] ? red : white;
-                NSDictionary *dAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:24],
-                                         NSForegroundColorAttributeName: dc};
-                CGSize dSize = [d sizeWithAttributes:dAttrs];
-                if (x + dSize.width < W - 70) { [d drawAtPoint:CGPointMake(x, (H-dSize.height)/2 + 6) withAttributes:dAttrs]; x += dSize.width + 12; }
-            }
             // mini purple bars
             [[UIColor colorWithRed:0.6 green:0.3 blue:1.0 alpha:1] setFill];
-            CGFloat barW = 8, gap = 5, baseY = H/2 + 30;
-            CGFloat heights[4] = {18, 28, 38, 48};
+            CGFloat barW = 7, gap = 4, baseY = H/2 + 22;
+            CGFloat heights[4] = {12, 20, 28, 36};
             for (int i = 0; i < 4 && x + barW < W - 18; i++) {
                 UIBezierPath *bar = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, baseY-heights[i], barW, heights[i]) cornerRadius:5];
                 [bar fill]; x += barW + gap;
             }
         } else {
-            // Compact 2x2 grid right of avatar
-            CGFloat gridX = 22 + avD + 24;
+            // Compact 2x2 grid, no logo
+            CGFloat gridX = 28;
             CGFloat colW = (W - gridX - 20) / 2;
-            CGFloat rowH = (H - 28) / 2;
+            CGFloat rowH = (H - 20) / 2;
             for (NSUInteger i = 0; i < entries.count; i++) {
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
-                CGFloat cy = 14 + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:18],
+                CGFloat cy = 10 + (i / 2) * rowH;
+                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:16],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
-                [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 20) withAttributes:labelAttrs];
+                [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 12) withAttributes:labelAttrs];
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:28],
+                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:24],
                                            NSForegroundColorAttributeName: entry[2]};
-                NSString *valText = entry.count > 3 ? [NSString stringWithFormat:@"%@ %@", entry[0], entry[3]] : entry[0];
-                [valText drawAtPoint:CGPointMake(cx + labelSize.width + 10, cy + 8) withAttributes:valAttrs];
+                NSString *valText = entry[0];
+                [valText drawAtPoint:CGPointMake(cx + labelSize.width + 8, cy + 4) withAttributes:valAttrs];
             }
         }
         UIGraphicsPopContext();
@@ -840,7 +804,7 @@
 }
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)c setPlaying:(BOOL)playing {
-    if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, playing ? 1.0 : 0.0);
+    if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); // always live, ignore pause taps
 }
 - (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)c {
     return CMTimeRangeMake(kCMTimeNegativeInfinity, kCMTimePositiveInfinity); // live, no seek bar
