@@ -596,7 +596,7 @@
 }
 - (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame {
     (void)openGame;
-    self.pipShouldOpenGame = YES;
+    self.pipShouldOpenGame = NO; // square only: user enters Free Fire manually
     self.pendingGameVariant = variant ?: @"";
     self.pipOpenedGame = NO;
     [self startFPSMetrics];
@@ -610,12 +610,10 @@
                 [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
                 self.pipStartAttempts = 0;
                 [self tryStartPiP];
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
                 return;
             } @catch (NSException *e) {}
         }
     }
-    [self openGameAfterPiP];
 }
 
 - (void)tryStartPiP {
@@ -803,7 +801,7 @@
 
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
+    // stay: user goes home then enters Free Fire manually
 }
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
@@ -812,7 +810,6 @@
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)controller
     failedToStartPictureInPictureWithError:(NSError *)error {
-    [self openGameAfterPiP];
 }
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)c setPlaying:(BOOL)playing {
