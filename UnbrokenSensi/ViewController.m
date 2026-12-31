@@ -616,10 +616,29 @@
     }
 }
 
+
+- (void)applyPiPControlsStyle {
+    if (!self.pipController) return;
+    if (@available(iOS 14.0, *)) self.pipController.requiresLinearPlayback = YES;
+    // Private KVC: controlsStyle 1 hides playback/seek/progress,
+    // 2 hides all system controls incl. close/restore (iOS 16+).
+    // Best-effort for sideloaded app; wrapped so unknown keys never crash.
+    @try {
+        [self.pipController setValue:@2 forKey:@"controlsStyle"];
+        id v = nil;
+        @try { v = [self.pipController valueForKey:@"controlsStyle"]; } @catch (NSException *e) {}
+        if (!v || [v intValue] != 2) {
+            [self.pipController setValue:@1 forKey:@"controlsStyle"];
+        }
+    } @catch (NSException *e) {
+        @try { [self.pipController setValue:@1 forKey:@"controlsStyle"]; } @catch (NSException *e2) {}
+    }
+}
+
 - (void)tryStartPiP {
     if (!self.pipController || self.pipController.isPictureInPictureActive) return;
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-    if (@available(iOS 14.0, *)) self.pipController.requiresLinearPlayback = YES;
+    [self applyPiPControlsStyle];
     if (self.pipController.isPictureInPicturePossible) {
         [self.pipController startPictureInPicture];
         return;
@@ -636,7 +655,7 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; if (@available(iOS 14.0, *)) self.pipController.requiresLinearPlayback = YES; self.pipView.frame = CGRectMake(8, 44, 84, 84); self.pipLayer.frame = self.pipView.bounds; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 84, 84); self.pipLayer.frame = self.pipView.bounds; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
     self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 84, 84)];
     self.pipView.backgroundColor = [UIColor clearColor];
@@ -665,7 +684,7 @@
     self.pipController = [[AVPictureInPictureController alloc] initWithContentSource:source];
     self.pipController.delegate = self;
     self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES;
-    if (@available(iOS 14.0, *)) self.pipController.requiresLinearPlayback = YES;
+    [self applyPiPControlsStyle];
 }
 
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
@@ -798,7 +817,11 @@
 
 #pragma mark - AVPictureInPictureControllerDelegate
 
+- (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)controller {
+    [self applyPiPControlsStyle];
+}
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
+    [self applyPiPControlsStyle];
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
     // stay: user goes home then enters Free Fire manually
 }
@@ -815,7 +838,7 @@
     if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); // always live, ignore pause taps
 }
 - (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)c {
-    return CMTimeRangeMake(kCMTimeNegativeInfinity, kCMTimePositiveInfinity); // live, no seek bar
+    return CMTimeRangeMake(kCMTimeZero, CMTimeMake(86400, 1)); // finite: no LIVE badge
 }
 - (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)c { return NO; }
 - (void)pictureInPictureController:(AVPictureInPictureController *)c didTransitionToRenderSize:(CGSize)s {}
