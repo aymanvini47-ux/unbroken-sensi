@@ -10,7 +10,7 @@
 #import <objc/message.h>
 #include <sys/utsname.h>
 
-@interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate>
+@interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate, AVPictureInPictureControllerDelegate>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) AVPlayer *introPlayer;
 @property (nonatomic, strong) AVPlayerLayer *introLayer;
@@ -28,7 +28,11 @@
 @property (nonatomic, assign) double currentFPS;
 @property (nonatomic, assign) unsigned long long prevCpuUsed;
 @property (nonatomic, assign) unsigned long long prevCpuTotal;
-@property (nonatomic, strong) AVSampleBufferDisplayLayer *pipLayer;
+@property (nonatomic, strong) AVPlayerLayer *pipLayer;
+@property (nonatomic, strong) AVQueuePlayer *pipPlayer;
+@property (nonatomic, strong) AVPlayerLooper *pipLooper;
+@property (nonatomic, assign) BOOL pipGenerating;
+@property (nonatomic, assign) NSInteger pipStartAttempts;
 @property (nonatomic, strong) AVPictureInPictureController *pipController;
 @property (nonatomic, copy) NSString *pendingGameVariant;
 @property (nonatomic, assign) BOOL pipOpenedGame;
@@ -293,10 +297,8 @@
         if ([message.body isKindOfClass:[NSDictionary class]] &&
             (message.body[@"overlay"] || message.body[@"overlayItems"] || message.body[@"items"])) {
             [self setOverlaySelectionFromObject:message.body[@"overlay"] ?: message.body[@"overlayItems"] ?: message.body[@"items"]];
-            if (self.pipLayer && self.latestFPSMetrics) [self enqueuePiPFrameWithMetrics:self.latestFPSMetrics];
         } else if ([message.body isKindOfClass:[NSArray class]]) {
             [self setOverlaySelectionFromObject:message.body];
-            if (self.pipLayer && self.latestFPSMetrics) [self enqueuePiPFrameWithMetrics:self.latestFPSMetrics];
         }
         [self startFPSMetrics];
     } else if ([message.name isEqualToString:@"openFreeFire"]) {
@@ -540,37 +542,65 @@
         NSString *js = [NSString stringWithFormat:@"if (window.onFPSMetrics) window.onFPSMetrics(%@);", json];
         [self.webView evaluateJavaScript:js completionHandler:nil];
     }
-    if (self.pipLayer) [self enqueuePiPFrameWithMetrics:m];
 }
 
-- (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame { self.pipShouldOpenGame=openGame;
+- (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame {
+    // Native is the single opener now: it opens Free Fire only after
+    // PiP actually starts (didStart), so the overlay is already alive
+    // over the game. The web timer checks document.hidden and will
+    // not navigate a second time. openGame param kept for JS compat.
+    (void)openGame;
+    self.pipShouldOpenGame = YES;
     self.pendingGameVariant = variant ?: @"";
     self.pipOpenedGame = NO;
     [self startFPSMetrics];
-    // Background audio session keeps the app (and PiP) alive over the game.
     AVAudioSession *session = [AVAudioSession sharedInstance];
     [session setCategory:AVAudioSessionCategoryPlayback
              withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
     [session setActive:YES error:nil];
-
-    if (@available(iOS 15.0, *)) {
-      @try {
-        if ([AVPictureInPictureController isPictureInPictureSupported]) {
-            [self setupPiPOverlay];
-            if (self.pipController && !self.pipController.isPictureInPictureActive) {
-                [self enqueuePiPFrameWithMetrics:self.latestFPSMetrics ?: [self fpsMetrics]];
-                [self.pipController startPictureInPicture];
-                // Fallback: open the game even if PiP start callback is slow.
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
-                               dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
-                return;
-            }
-            if (self.pipController.isPictureInPictureActive) { [self openGameAfterPiP]; return; }
-        }
-      } @catch (NSException *e) { self.pipController=nil; self.pipLayer=nil; }
+    if (self.pipGenerating) return;
+    if (![AVPictureInPictureController isPictureInPictureSupported]) {
+        [self openGameAfterPiP];
+        return;
     }
-    // iOS < 15 or PiP unavailable: just open the game.
-    [self openGameAfterPiP];
+    if (self.pipController.isPictureInPictureActive) {
+        [self openGameAfterPiP];
+        return;
+    }
+    // Render the pill frame on the main queue (UIKit text/avatar),
+    // then encode a 10s MP4 on a background queue with AVAssetWriter.
+    NSDictionary *metrics = self.latestFPSMetrics ?: [self fpsMetrics];
+    CVPixelBufferRef frame = NULL;
+    @try { frame = [self renderOverlayPixelBufferWithMetrics:metrics]; }
+    @catch (NSException *e) { frame = NULL; }
+    if (!frame) { [self openGameAfterPiP]; return; }
+    self.pipGenerating = YES;
+    [self writeOverlayVideoFromFrame:frame completion:^(NSURL *url) {
+        self.pipGenerating = NO;
+        if (!url) { [self openGameAfterPiP]; return; }
+        @try {
+            [self setupPiPOverlayWithURL:url];
+            self.pipStartAttempts = 0;
+            [self tryStartPiP];
+        } @catch (NSException *e) {
+            [self openGameAfterPiP];
+        }
+        // Fallback: never trap the user in the app.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3.0 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
+    }];
+}
+
+- (void)tryStartPiP {
+    if (!self.pipController || self.pipController.isPictureInPictureActive) return;
+    if (self.pipController.isPictureInPicturePossible) {
+        [self.pipController startPictureInPicture];
+        return;
+    }
+    if (++self.pipStartAttempts < 20) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ [self tryStartPiP]; });
+    }
 }
 
 - (void)openGameAfterPiP {
@@ -580,38 +610,134 @@
     [self openFreeFireVariant:self.pendingGameVariant ?: @""];
 }
 
-- (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController) { self.pipLayer.hidden = NO; return; }
-    self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
+- (void)setupPiPOverlayWithURL:(NSURL *)url {
+    // Tear down any previous overlay first.
+    if (self.pipController.isPictureInPictureActive) {
+        [self.pipController stopPictureInPicture];
+    }
+    [self.pipPlayer pause];
+    [self.pipLayer removeFromSuperlayer];
+    self.pipLooper = nil;
+    self.pipPlayer = nil;
+    self.pipLayer = nil;
+    self.pipController = nil;
+
+    AVPlayerItem *item = [AVPlayerItem playerItemWithURL:url];
+    self.pipPlayer = [AVQueuePlayer queuePlayerWithItems:@[item]];
+    self.pipPlayer.muted = YES;
+    self.pipPlayer.actionAtItemEnd = AVPlayerActionAtItemEndNone;
+    self.pipLooper = [AVPlayerLooper playerLooperWithPlayer:self.pipPlayer templateItem:item];
+    self.pipLayer = [AVPlayerLayer playerLayerWithPlayer:self.pipPlayer];
     self.pipLayer.frame = CGRectMake(12, 60, 150, 54);
-    self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
+    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
     self.pipLayer.cornerRadius = 27;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
-    CMTimebaseRef tb=NULL; CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
-    if(tb){ CMTimebaseSetTime(tb, kCMTimeZero); CMTimebaseSetRate(tb, 1.0); self.pipLayer.controlTimebase=tb; CFRelease(tb); }
     [self.view.layer addSublayer:self.pipLayer];
-    Class pipClass = NSClassFromString(@"AVPictureInPictureController");
-    id pipAlloc = ((id (*)(id, SEL))objc_msgSend)(pipClass, @selector(alloc));
-    self.pipController = ((id (*)(id, SEL, id, id))objc_msgSend)(pipAlloc, @selector(initWithSampleBufferDisplayLayer:playbackDelegate:), self.pipLayer, self);
+    self.pipController = [[AVPictureInPictureController alloc] initWithPlayerLayer:self.pipLayer];
     self.pipController.delegate = self;
-    self.pipController.canStartPictureInPictureAutomaticallyFromInline = NO;
+    if (@available(iOS 14.0, *)) {
+        self.pipController.canStartPictureInPictureAutomaticallyFromInline = NO;
+    }
+    [self.pipPlayer play];
 }
 
-- (void)enqueuePiPFrameWithMetrics:(NSDictionary *)metrics { @try { [self enqueuePiPFrameUnsafe:metrics]; } @catch(NSException *e) {} }
-- (void)enqueuePiPFrameUnsafe:(NSDictionary *)metrics {
+// Encode the rendered pill frame as a 10 second, 5 fps H.264 MP4
+// (480x172). AVPlayerLayer PiP plays this reliably on iPhone 7 Plus,
+// unlike the sample-buffer layer which showed a black square.
+- (void)writeOverlayVideoFromFrame:(CVPixelBufferRef)frame
+                        completion:(void (^)(NSURL *url))completion {
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSURL *outURL = nil;
+        @try {
+            NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:@"fps-overlay.mp4"];
+            [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
+            NSURL *url = [NSURL fileURLWithPath:path];
+            NSError *err = nil;
+            AVAssetWriter *writer = [AVAssetWriter assetWriterWithURL:url
+                                                               fileType:AVFileTypeMPEG4
+                                                                  error:&err];
+            if (!writer) { CFRelease(frame); dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); }); return; }
+            NSDictionary *settings = @{
+                AVVideoCodecKey: AVVideoCodecTypeH264,
+                AVVideoWidthKey: @480,
+                AVVideoHeightKey: @172,
+                AVVideoCompressionPropertiesKey: @{
+                    AVVideoAverageBitRateKey: @900000,
+                    AVVideoMaxKeyFrameIntervalKey: @5,
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264MainAutoLevel
+                }
+            };
+            AVAssetWriterInput *input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo
+                                                                             outputSettings:settings];
+            input.expectsMediaDataInRealTime = NO;
+            NSDictionary *attrs = @{
+                (id)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA),
+                (id)kCVPixelBufferWidthKey: @480,
+                (id)kCVPixelBufferHeightKey: @172
+            };
+            AVAssetWriterInputPixelBufferAdaptor *adaptor =
+                [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:input
+                                                                                   sourcePixelBufferAttributes:attrs];
+            if (![writer canAddInput:input]) { CFRelease(frame); dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); }); return; }
+            [writer addInput:input];
+            if (![writer startWriting]) { CFRelease(frame); dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); }); return; }
+            [writer startSessionAtSourceTime:kCMTimeZero];
+            const int totalFrames = 50; // 10s at 5fps (fast encode on iPhone 7 Plus)
+            BOOL ok = YES;
+            for (int i = 0; i < totalFrames && ok; i++) {
+                int spins = 0;
+                while (!input.isReadyForMoreMediaData) {
+                    if (++spins > 500) { ok = NO; break; }
+                    [NSThread sleepForTimeInterval:0.005];
+                }
+                if (!ok) break;
+                CVPixelBufferRef copy = NULL;
+                if (adaptor.pixelBufferPool) {
+                    CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, adaptor.pixelBufferPool, &copy);
+                }
+                if (!copy) {
+                    NSDictionary *cattrs = @{(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
+                                             (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES};
+                    CVPixelBufferCreate(kCFAllocatorDefault, 480, 172, kCVPixelFormatType_32BGRA,
+                                        (__bridge CFDictionaryRef)cattrs, &copy);
+                }
+                if (!copy) { ok = NO; break; }
+                CVPixelBufferLockBaseAddress(frame, kCVPixelBufferLock_ReadOnly);
+                CVPixelBufferLockBaseAddress(copy, 0);
+                uint8_t *src = CVPixelBufferGetBaseAddress(frame);
+                uint8_t *dst = CVPixelBufferGetBaseAddress(copy);
+                size_t srcRow = CVPixelBufferGetBytesPerRow(frame);
+                size_t dstRow = CVPixelBufferGetBytesPerRow(copy);
+                size_t rowBytes = MIN(srcRow, dstRow);
+                for (int y = 0; y < 172; y++) memcpy(dst + y * dstRow, src + y * srcRow, rowBytes);
+                CVPixelBufferUnlockBaseAddress(copy, 0);
+                CVPixelBufferUnlockBaseAddress(frame, kCVPixelBufferLock_ReadOnly);
+                ok = [adaptor appendPixelBuffer:copy withPresentationTime:CMTimeMake(i, 5)];
+                CVPixelBufferRelease(copy);
+            }
+            CFRelease(frame);
+            [input markAsFinished];
+            dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+            [writer finishWritingWithCompletionHandler:^{ dispatch_semaphore_signal(sem); }];
+            dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
+            if (ok && writer.status == AVAssetWriterStatusCompleted) outURL = url;
+        } @catch (NSException *e) {
+            outURL = nil;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(outURL); });
+    });
+}
+
+- (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    if (!self.pipLayer) return;
-    if (self.pipLayer.status == AVQueuedSampleBufferRenderingStatusFailed) {
-        [self.pipLayer flush];
-    }
     const int W = 480, H = 172;
     CVPixelBufferRef pixelBuffer = NULL;
     NSDictionary *attrs = @{(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
                             (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES};
     if (CVPixelBufferCreate(kCFAllocatorDefault, W, H, kCVPixelFormatType_32BGRA,
-                            (__bridge CFDictionaryRef)attrs, &pixelBuffer) != kCVReturnSuccess) return;
+                            (__bridge CFDictionaryRef)attrs, &pixelBuffer) != kCVReturnSuccess) return NULL;
     CVPixelBufferLockBaseAddress(pixelBuffer, 0);
     void *base = CVPixelBufferGetBaseAddress(pixelBuffer);
     size_t bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer);
@@ -735,25 +861,7 @@
     CGColorSpaceRelease(space);
     CVPixelBufferUnlockBaseAddress(pixelBuffer, 0);
 
-    CMVideoFormatDescriptionRef format = NULL;
-    CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixelBuffer, &format);
-    CMSampleTimingInfo timing;
-    static int64_t frameNo=0; timing.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock()); frameNo++;
-    timing.duration = CMTimeMake(1, 2);
-    timing.decodeTimeStamp = kCMTimeInvalid;
-    CMSampleBufferRef sampleBuffer = NULL;
-    CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, pixelBuffer, format, &timing, &sampleBuffer);
-    if (sampleBuffer) {
-        CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, YES);
-        if (attachments && CFArrayGetCount(attachments) > 0) {
-            CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
-            CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
-        }
-        [self.pipLayer enqueueSampleBuffer:sampleBuffer];
-        CFRelease(sampleBuffer);
-    }
-    if (format) CFRelease(format);
-    CVPixelBufferRelease(pixelBuffer);
+    return pixelBuffer;
 }
 
 #pragma mark - AVPictureInPictureControllerDelegate
@@ -770,16 +878,6 @@
     failedToStartPictureInPictureWithError:(NSError *)error {
     [self openGameAfterPiP];
 }
-
-#pragma mark - AVPictureInPictureSampleBufferPlaybackDelegate
-
-- (void)pictureInPictureController:(AVPictureInPictureController *)controller setPlaying:(BOOL)playing {}
-- (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)controller {
-    return CMTimeRangeMake(kCMTimeZero, kCMTimePositiveInfinity);
-}
-- (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)controller { return NO; }
-- (void)pictureInPictureController:(AVPictureInPictureController *)controller
-        didTransitionToRenderSize:(CGSize)newRenderSize {}
 
 - (BOOL)prefersStatusBarHidden { return YES; }
 
