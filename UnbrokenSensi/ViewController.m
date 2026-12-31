@@ -2,9 +2,14 @@
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
+#import <AVKit/AVKit.h>
+#import <CoreMedia/CoreMedia.h>
+#import <CoreVideo/CoreVideo.h>
+#import <QuartzCore/QuartzCore.h>
+#include <mach/mach.h>
 #include <sys/utsname.h>
 
-@interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate>
+@interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) AVPlayer *introPlayer;
 @property (nonatomic, strong) AVPlayerLayer *introLayer;
@@ -15,6 +20,19 @@
 @property (nonatomic, assign) CGFloat headerHeight;
 @property (nonatomic, assign) unsigned long long photosBytes;
 @property (nonatomic, assign) BOOL breakdownRequested;
+@property (nonatomic, strong) CADisplayLink *fpsDisplayLink;
+@property (nonatomic, strong) NSTimer *fpsMetricsTimer;
+@property (nonatomic, assign) NSInteger fpsFrameCount;
+@property (nonatomic, assign) CFTimeInterval fpsLastTime;
+@property (nonatomic, assign) double currentFPS;
+@property (nonatomic, assign) unsigned long long prevCpuUsed;
+@property (nonatomic, assign) unsigned long long prevCpuTotal;
+@property (nonatomic, strong) AVSampleBufferDisplayLayer *pipLayer;
+@property (nonatomic, strong) AVPictureInPictureController *pipController;
+@property (nonatomic, copy) NSString *pendingGameVariant;
+@property (nonatomic, assign) BOOL pipOpenedGame;
+@property (nonatomic, copy) NSArray<NSString *> *overlaySelection;
+@property (nonatomic, copy) NSDictionary *latestFPSMetrics;
 @end
 
 @implementation ViewController
@@ -72,6 +90,8 @@
     [ucc addScriptMessageHandler:self name:@"playActivation"];
     [ucc addScriptMessageHandler:self name:@"cleanStorage"];
     [ucc addScriptMessageHandler:self name:@"requestStorageBreakdown"];
+    [ucc addScriptMessageHandler:self name:@"activeFPS"];
+    [ucc addScriptMessageHandler:self name:@"startFPSMetrics"];
     config.userContentController = ucc;
     config.allowsInlineMediaPlayback = YES;
     if (@available(iOS 10.0, *)) {
@@ -254,6 +274,29 @@
         [self cleanStorage];
     } else if ([message.name isEqualToString:@"playActivation"]) {
         [self playActivationSound];
+    } else if ([message.name isEqualToString:@"activeFPS"]) {
+        NSString *variant = @"";
+        id overlay = nil;
+        if ([message.body isKindOfClass:[NSString class]]) {
+            variant = message.body;
+        } else if ([message.body isKindOfClass:[NSArray class]]) {
+            overlay = message.body;
+        } else if ([message.body isKindOfClass:[NSDictionary class]]) {
+            if ([message.body[@"variant"] isKindOfClass:[NSString class]]) variant = message.body[@"variant"];
+            overlay = message.body[@"overlay"] ?: message.body[@"overlayItems"] ?: message.body[@"items"];
+        }
+        [self setOverlaySelectionFromObject:overlay];
+        [self activeFPS:variant];
+    } else if ([message.name isEqualToString:@"startFPSMetrics"]) {
+        if ([message.body isKindOfClass:[NSDictionary class]] &&
+            (message.body[@"overlay"] || message.body[@"overlayItems"] || message.body[@"items"])) {
+            [self setOverlaySelectionFromObject:message.body[@"overlay"] ?: message.body[@"overlayItems"] ?: message.body[@"items"]];
+            if (self.pipLayer && self.latestFPSMetrics) [self enqueuePiPFrameWithMetrics:self.latestFPSMetrics];
+        } else if ([message.body isKindOfClass:[NSArray class]]) {
+            [self setOverlaySelectionFromObject:message.body];
+            if (self.pipLayer && self.latestFPSMetrics) [self enqueuePiPFrameWithMetrics:self.latestFPSMetrics];
+        }
+        [self startFPSMetrics];
     } else if ([message.name isEqualToString:@"openFreeFire"]) {
         NSString *variant = [message.body isKindOfClass:[NSString class]] ? message.body : @"";
         [self openFreeFireVariant:variant];
@@ -377,6 +420,334 @@
     }
     decisionHandler(WKNavigationActionPolicyAllow);
 }
+
+
+#pragma mark - FPS metrics + PiP overlay
+
+// Overlay selection from JS, e.g. {variant:"max", overlay:["fps","cpu","ram","temp"]}.
+// Unknown/duplicate entries are dropped, order is preserved, and an
+// empty/missing selection defaults to FPS only.
+- (void)setOverlaySelectionFromObject:(id)object {
+    NSArray *items = nil;
+    if ([object isKindOfClass:[NSArray class]]) items = object;
+    else if ([object isKindOfClass:[NSString class]] && [(NSString *)object length] > 0) items = @[object];
+    NSMutableArray<NSString *> *selection = [NSMutableArray array];
+    for (id item in items) {
+        if (![item isKindOfClass:[NSString class]]) continue;
+        NSString *key = [[item lowercaseString] stringByTrimmingCharactersInSet:
+                         [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if ([key isEqualToString:@"temperature"] || [key isEqualToString:@"thermal"]) key = @"temp";
+        if ([key isEqualToString:@"memory"]) key = @"ram";
+        if (([key isEqualToString:@"fps"] || [key isEqualToString:@"cpu"] ||
+             [key isEqualToString:@"ram"] || [key isEqualToString:@"temp"]) &&
+            ![selection containsObject:key]) {
+            [selection addObject:key];
+        }
+    }
+    self.overlaySelection = selection.count > 0 ? [selection copy] : @[@"fps"];
+}
+
+- (NSArray<NSString *> *)currentOverlaySelection {
+    return self.overlaySelection.count > 0 ? self.overlaySelection : @[@"fps"];
+}
+
+- (void)startFPSMetrics {
+    if (!self.fpsDisplayLink) {
+        self.fpsDisplayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(fpsTick:)];
+        if (@available(iOS 15.0, *)) {
+            float maxFps = (float)[UIScreen mainScreen].maximumFramesPerSecond;
+            self.fpsDisplayLink.preferredFrameRateRange = CAFrameRateRangeMake(30, maxFps, maxFps);
+        }
+        [self.fpsDisplayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
+    }
+    if (!self.fpsMetricsTimer) {
+        self.fpsMetricsTimer = [NSTimer timerWithTimeInterval:0.5 target:self selector:@selector(pushFPSMetrics) userInfo:nil repeats:YES];
+        [[NSRunLoop mainRunLoop] addTimer:self.fpsMetricsTimer forMode:NSRunLoopCommonModes];
+    }
+    [self pushFPSMetrics];
+}
+
+- (void)fpsTick:(CADisplayLink *)link {
+    if (self.fpsLastTime == 0) { self.fpsLastTime = link.timestamp; self.fpsFrameCount = 0; return; }
+    self.fpsFrameCount++;
+    CFTimeInterval elapsed = link.timestamp - self.fpsLastTime;
+    if (elapsed >= 0.5) {
+        self.currentFPS = self.fpsFrameCount / elapsed;
+        self.fpsFrameCount = 0;
+        self.fpsLastTime = link.timestamp;
+    }
+}
+
+- (double)cpuUsagePercent {
+    host_cpu_load_info_data_t info;
+    mach_msg_type_number_t count = HOST_CPU_LOAD_INFO_COUNT;
+    if (host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, (host_info_t)&info, &count) != KERN_SUCCESS) return 0;
+    unsigned long long user = info.cpu_ticks[CPU_STATE_USER];
+    unsigned long long system = info.cpu_ticks[CPU_STATE_SYSTEM];
+    unsigned long long idle = info.cpu_ticks[CPU_STATE_IDLE];
+    unsigned long long nice = info.cpu_ticks[CPU_STATE_NICE];
+    if (self.prevCpuTotal == 0) {
+        self.prevCpuUsed = user + system + nice;
+        self.prevCpuTotal = user + system + idle + nice;
+        return 0;
+    }
+    unsigned long long used = user + system + nice;
+    unsigned long long total = used + idle;
+    unsigned long long dUsed = used - self.prevCpuUsed;
+    unsigned long long dTotal = total - self.prevCpuTotal;
+    self.prevCpuUsed = used;
+    self.prevCpuTotal = total;
+    return dTotal > 0 ? (100.0 * dUsed / dTotal) : 0;
+}
+
+- (NSDictionary *)fpsMetrics {
+    unsigned long long totalRam = [NSProcessInfo processInfo].physicalMemory;
+    vm_statistics64_data_t vm;
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    unsigned long long usedRam = 0;
+    if (host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info_t)&vm, &count) == KERN_SUCCESS) {
+        vm_size_t pageSize = 0;
+        host_page_size(mach_host_self(), &pageSize);
+        usedRam = (unsigned long long)(vm.active_count + vm.wire_count + vm.compressor_page_count) * pageSize;
+        if (usedRam > totalRam) usedRam = totalRam;
+    }
+    NSProcessInfoThermalState thermal = [NSProcessInfo processInfo].thermalState;
+    NSArray *labels = @[@"Nominal", @"Fair", @"Serious", @"Critical"];
+    NSArray *temps = @[@32, @38, @42, @46];
+    NSInteger idx = MIN(MAX((NSInteger)thermal, 0), 3);
+    double fps = self.currentFPS > 0 ? self.currentFPS : [UIScreen mainScreen].maximumFramesPerSecond;
+    return @{
+        @"fps": @(round(fps)),
+        @"maxFps": @([UIScreen mainScreen].maximumFramesPerSecond),
+        @"cpuPercent": @([self cpuUsagePercent]),
+        @"ramUsedBytes": @(usedRam),
+        @"ramTotalBytes": @(totalRam),
+        @"ramPercent": @(totalRam > 0 ? 100.0 * usedRam / totalRam : 0),
+        @"thermalState": @(thermal),
+        @"thermalLabel": labels[idx],
+        @"temperatureEstimateC": temps[idx]
+    };
+}
+
+- (void)pushFPSMetrics {
+    NSDictionary *m = [self fpsMetrics];
+    self.latestFPSMetrics = m;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:m options:0 error:nil];
+    if (data) {
+        NSString *json = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        NSString *js = [NSString stringWithFormat:@"if (window.onFPSMetrics) window.onFPSMetrics(%@);", json];
+        [self.webView evaluateJavaScript:js completionHandler:nil];
+    }
+    if (self.pipLayer) [self enqueuePiPFrameWithMetrics:m];
+}
+
+- (void)activeFPS:(NSString *)variant {
+    self.pendingGameVariant = variant ?: @"";
+    self.pipOpenedGame = NO;
+    [self startFPSMetrics];
+    // Background audio session keeps the app (and PiP) alive over the game.
+    AVAudioSession *session = [AVAudioSession sharedInstance];
+    [session setCategory:AVAudioSessionCategoryPlayback
+             withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
+    [session setActive:YES error:nil];
+
+    if (@available(iOS 15.0, *)) {
+        if ([AVPictureInPictureController isPictureInPictureSupported]) {
+            [self setupPiPOverlay];
+            if (self.pipController && !self.pipController.isPictureInPictureActive) {
+                [self enqueuePiPFrameWithMetrics:self.latestFPSMetrics ?: [self fpsMetrics]];
+                [self.pipController startPictureInPicture];
+                // Fallback: open the game even if PiP start callback is slow.
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
+                return;
+            }
+            if (self.pipController.isPictureInPictureActive) { [self openGameAfterPiP]; return; }
+        }
+    }
+    // iOS < 15 or PiP unavailable: just open the game.
+    [self openGameAfterPiP];
+}
+
+- (void)openGameAfterPiP {
+    if (self.pipOpenedGame) return;
+    self.pipOpenedGame = YES;
+    [self openFreeFireVariant:self.pendingGameVariant ?: @""];
+}
+
+- (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
+    if (self.pipController) { self.pipLayer.hidden = NO; return; }
+    self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
+    self.pipLayer.frame = CGRectMake(12, 60, 96, 96);
+    self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
+    self.pipLayer.cornerRadius = 18;
+    self.pipLayer.masksToBounds = YES;
+    self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+    [self.view.layer addSublayer:self.pipLayer];
+    self.pipController = [[AVPictureInPictureController alloc] initWithSampleBufferDisplayLayer:self.pipLayer
+                                                                                 playbackDelegate:self];
+    self.pipController.delegate = self;
+    self.pipController.canStartPictureInPictureAutomaticallyFromInline = NO;
+}
+
+- (void)enqueuePiPFrameWithMetrics:(NSDictionary *)metrics {
+    if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
+    self.latestFPSMetrics = metrics;
+    if (!self.pipLayer) return;
+    if (self.pipLayer.status == AVQueuedSampleBufferRenderingStatusFailed) {
+        [self.pipLayer flush];
+    }
+    const int W = 240, H = 240;
+    CVPixelBufferRef pixelBuffer = NULL;
+    NSDictionary *attrs = @{(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
+                            (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES};
+    if (CVPixelBufferCreate(kCFAllocatorDefault, W, H, kCVPixelFormatType_32BGRA,
+                            (__bridge CFDictionaryRef)attrs, &pixelBuffer) != kCVReturnSuccess) return;
+    CVPixelBufferLockBaseAddress(pixelBuffer, 0);
+    void *base = CVPixelBufferGetBaseAddress(pixelBuffer);
+    size_t bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer);
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx = CGBitmapContextCreate(base, W, H, 8, bytesPerRow, space,
+                                             kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    if (ctx) {
+        // Dark purple square, purple border.
+        CGContextSetRGBFillColor(ctx, 0.05, 0.03, 0.10, 1);
+        CGContextFillRect(ctx, CGRectMake(0, 0, W, H));
+        CGContextSetRGBStrokeColor(ctx, 0.55, 0.25, 1.0, 1);
+        CGContextSetLineWidth(ctx, 6);
+        CGContextStrokeRect(ctx, CGRectMake(3, 3, W - 6, H - 6));
+        double fps = [metrics[@"fps"] doubleValue];
+        double cpu = [metrics[@"cpuPercent"] doubleValue];
+        double ram = [metrics[@"ramPercent"] doubleValue];
+        double temp = [metrics[@"temperatureEstimateC"] doubleValue];
+        UIColor *green = [UIColor colorWithRed:0.2 green:1 blue:0.45 alpha:1];
+        UIColor *yellow = [UIColor colorWithRed:1 green:0.85 blue:0.2 alpha:1];
+        UIColor *red = [UIColor colorWithRed:1 green:0.25 blue:0.3 alpha:1];
+        UIColor *white = [UIColor whiteColor];
+        NSArray<NSString *> *selection = [self currentOverlaySelection];
+
+        // One entry per selected metric: @[value, label, colour].
+        NSMutableArray<NSArray *> *entries = [NSMutableArray array];
+        for (NSString *key in selection) {
+            if ([key isEqualToString:@"fps"]) {
+                UIColor *c = fps >= 50 ? green : fps >= 30 ? yellow : red;
+                [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
+            } else if ([key isEqualToString:@"cpu"]) {
+                UIColor *c = cpu < 60 ? green : cpu < 85 ? yellow : red;
+                [entries addObject:@[[NSString stringWithFormat:@"%d%%", (int)round(cpu)], @"CPU", c]];
+            } else if ([key isEqualToString:@"ram"]) {
+                UIColor *c = ram < 70 ? green : ram < 90 ? yellow : red;
+                [entries addObject:@[[NSString stringWithFormat:@"%d%%", (int)round(ram)], @"RAM", c]];
+            } else if ([key isEqualToString:@"temp"]) {
+                UIColor *c = temp < 40 ? green : temp < 45 ? yellow : red;
+                [entries addObject:@[[NSString stringWithFormat:@"%d\u00B0C", (int)round(temp)], @"TEMP", c]];
+            }
+        }
+        if (entries.count == 0) {
+            UIColor *c = fps >= 50 ? green : fps >= 30 ? yellow : red;
+            [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
+        }
+
+        UIGraphicsPushContext(ctx);
+        // Flip: bitmap context origin is bottom-left.
+        CGContextTranslateCTM(ctx, 0, H);
+        CGContextScaleCTM(ctx, 1, -1);
+        if (entries.count == 1) {
+            // Single metric: big value with its label underneath.
+            NSArray *entry = entries.firstObject;
+            CGFloat valueFontSize = 88;
+            NSDictionary *numAttrs = nil;
+            CGSize numSize = CGSizeZero;
+            do {
+                numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:valueFontSize],
+                             NSForegroundColorAttributeName: entry[2]};
+                numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
+                if (numSize.width <= W - 24 || valueFontSize <= 48) break;
+                valueFontSize -= 8;
+            } while (YES);
+            [(NSString *)entry[0] drawAtPoint:CGPointMake((W - numSize.width) / 2, 52) withAttributes:numAttrs];
+            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:40],
+                                         NSForegroundColorAttributeName: white};
+            CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
+            [(NSString *)entry[1] drawAtPoint:CGPointMake((W - labelSize.width) / 2, 164) withAttributes:labelAttrs];
+        } else {
+            // Multiple metrics: one smaller "LABEL value" line each,
+            // centred as a block in the square.
+            CGFloat fontSize = entries.count == 2 ? 46 : entries.count == 3 ? 42 : 38;
+            // Shrink until the widest line fits inside the square.
+            while (fontSize > 28) {
+                CGFloat widest = 0;
+                for (NSArray *entry in entries) {
+                    NSString *line = [NSString stringWithFormat:@"%@ %@", entry[1], entry[0]];
+                    CGSize size = [line sizeWithAttributes:
+                        @{NSFontAttributeName: [UIFont boldSystemFontOfSize:fontSize]}];
+                    widest = MAX(widest, size.width);
+                }
+                if (widest <= W - 24) break;
+                fontSize -= 4;
+            }
+            CGFloat lineHeight = fontSize + 14;
+            CGFloat y = (H - lineHeight * entries.count) / 2;
+            for (NSArray *entry in entries) {
+                NSString *line = [NSString stringWithFormat:@"%@ %@", entry[1], entry[0]];
+                NSDictionary *attrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:fontSize],
+                                        NSForegroundColorAttributeName: entry[2]};
+                CGSize size = [line sizeWithAttributes:attrs];
+                [line drawAtPoint:CGPointMake((W - size.width) / 2, y) withAttributes:attrs];
+                y += lineHeight;
+            }
+        }
+        UIGraphicsPopContext();
+        CGContextRelease(ctx);
+    }
+    CGColorSpaceRelease(space);
+    CVPixelBufferUnlockBaseAddress(pixelBuffer, 0);
+
+    CMVideoFormatDescriptionRef format = NULL;
+    CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixelBuffer, &format);
+    CMSampleTimingInfo timing;
+    timing.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock());
+    timing.duration = CMTimeMake(1, 2);
+    timing.decodeTimeStamp = kCMTimeInvalid;
+    CMSampleBufferRef sampleBuffer = NULL;
+    CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, pixelBuffer, format, &timing, &sampleBuffer);
+    if (sampleBuffer) {
+        CFArrayRef attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, YES);
+        if (attachments && CFArrayGetCount(attachments) > 0) {
+            CFMutableDictionaryRef dict = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(attachments, 0);
+            CFDictionarySetValue(dict, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
+        }
+        [self.pipLayer enqueueSampleBuffer:sampleBuffer];
+        CFRelease(sampleBuffer);
+    }
+    if (format) CFRelease(format);
+    CVPixelBufferRelease(pixelBuffer);
+}
+
+#pragma mark - AVPictureInPictureControllerDelegate
+
+- (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
+    [self openGameAfterPiP];
+}
+
+- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
+    self.pipLayer.hidden = YES;
+}
+
+- (void)pictureInPictureController:(AVPictureInPictureController *)controller
+    failedToStartPictureInPictureWithError:(NSError *)error {
+    [self openGameAfterPiP];
+}
+
+#pragma mark - AVPictureInPictureSampleBufferPlaybackDelegate
+
+- (void)pictureInPictureController:(AVPictureInPictureController *)controller setPlaying:(BOOL)playing {}
+- (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)controller {
+    return CMTimeRangeMake(kCMTimeZero, kCMTimePositiveInfinity);
+}
+- (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)controller { return NO; }
+- (void)pictureInPictureController:(AVPictureInPictureController *)controller
+        didTransitionToRenderSize:(CGSize)newRenderSize {}
 
 - (BOOL)prefersStatusBarHidden { return YES; }
 
