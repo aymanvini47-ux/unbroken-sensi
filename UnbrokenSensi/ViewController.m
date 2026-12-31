@@ -589,7 +589,7 @@
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     CMTimebaseRef tb=NULL; CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
-    if(tb){ CMTimebaseSetTime(tb, CMClockGetTime(CMClockGetHostTimeClock())); CMTimebaseSetRate(tb, 1.0); self.pipLayer.controlTimebase=tb; CFRelease(tb); }
+    if(tb){ CMTimebaseSetTime(tb, kCMTimeZero); CMTimebaseSetRate(tb, 1.0); self.pipLayer.controlTimebase=tb; CFRelease(tb); }
     [self.view.layer addSublayer:self.pipLayer];
     Class pipClass = NSClassFromString(@"AVPictureInPictureController");
     id pipAlloc = ((id (*)(id, SEL))objc_msgSend)(pipClass, @selector(alloc));
@@ -715,7 +715,7 @@
     CMVideoFormatDescriptionRef format = NULL;
     CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, pixelBuffer, &format);
     CMSampleTimingInfo timing;
-    timing.presentationTimeStamp = CMClockGetTime(CMClockGetHostTimeClock());
+    static int64_t frameNo=0; timing.presentationTimeStamp = CMTimeMake(frameNo++, 2);
     timing.duration = CMTimeMake(1, 2);
     timing.decodeTimeStamp = kCMTimeInvalid;
     CMSampleBufferRef sampleBuffer = NULL;
