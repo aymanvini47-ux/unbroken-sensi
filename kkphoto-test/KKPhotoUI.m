@@ -1958,11 +1958,10 @@ static void KKPOpenGrid(UIViewController *from, NSString *title, PHAssetCollecti
     [win bringSubviewToFront:b];
     self.button = b;
     NSLog(@"[KKP] floating KK button installed");
+    NSLog(@"[KKP] didAutoOpen=%d", self.didAutoOpen);
     if (!self.didAutoOpen) {
         self.didAutoOpen = YES;
-        dispatch_after(dispatch_time(0, 500000000LL), dispatch_get_main_queue(), ^{
-            [self autoOpenAttempt:20];
-        });
+        [self autoOpenAttempt:20];
     }
   } @catch (NSException *e) {
     NSLog(@"[KKP] install error: %@ %@", [e name], [e reason]);
