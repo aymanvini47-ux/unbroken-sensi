@@ -666,7 +666,7 @@
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspect;
     self.pipLayer.opaque = YES;
-    self.pipLayer.backgroundColor = [UIColor colorWithRed:0.05 green:0.03 blue:0.10 alpha:1].CGColor;
+    self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
     CMTimebaseRef tb = NULL;
     CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
     if (tb) {
@@ -707,7 +707,7 @@
     CGContextRef ctx = CGBitmapContextCreate(base, W, H, 8, bytesPerRow, space,
                                              kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     if (ctx) {
-        CGContextSetRGBFillColor(ctx, 0.05, 0.03, 0.10, 1);
+        CGContextSetRGBFillColor(ctx, 0, 0, 0, 1); // black background
         CGContextFillRect(ctx, CGRectMake(0, 0, W, H));
         double fps = [metrics[@"fps"] doubleValue]; // live device FPS from CADisplayLink
         double cpu = [metrics[@"cpuPercent"] doubleValue];
@@ -753,7 +753,7 @@
         CGFloat radius = 34;
         CGRect pillRect = CGRectMake(10,(H-68)/2,W-20,68);
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
-        [[UIColor colorWithRed:0.05 green:0.03 blue:0.10 alpha:1] setFill]; [pill fill];
+        [[UIColor blackColor] setFill]; [pill fill]; // pill background black, Yuta moves over it
         static UIImage *yutaImg = nil;
         static dispatch_once_t yutaOnce;
         dispatch_once(&yutaOnce, ^{
@@ -769,7 +769,7 @@
             CGFloat imgH = pillRect.size.height * 1.9, imgW = imgH;
             [yutaImg drawInRect:CGRectMake((W - imgW) / 2 + osc, pillRect.origin.y + (pillRect.size.height - imgH) / 2, imgW, imgH)
                       blendMode:kCGBlendModeNormal alpha:0.42];
-            [[UIColor colorWithRed:0.05 green:0.03 blue:0.12 alpha:0.45] setFill];
+            [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.35] setFill];
             UIRectFill(pillRect);
             CGContextRestoreGState(ctx);
         }
