@@ -1253,6 +1253,213 @@
     .sensi-card{ margin-top:15px; }
     .st-rows{ gap:7px; }
   }
+
+  /* ===== Full-viewport fit, iPhone 7 -> 18 Pro Max =====
+     Every tab fills the real usable height (--ah = viewport minus
+     notch/Dynamic Island and home-indicator safe areas) and the
+     extra height on taller phones is DISTRIBUTED through the
+     cards, rows and gaps (flex-grow), never left as one empty
+     gap. Sizes scale with --ah so the same design fits a
+     375x667 iPhone 7 and a 440x956 Pro Max with nothing clipped
+     and nothing hidden under the tab bar. Long tabs (Optimize,
+     Sensi result in a longer language) still scroll, with the
+     last control resting above the tab bar. */
+  :root{
+    --ah:calc(100dvh - var(--safe-t) - var(--safe-b));
+    --tab-h:calc(64px + var(--safe-b));
+    --tab-clear:calc(var(--tab-h) + 12px);
+    --fit-gap:clamp(5px,calc(var(--ah) * .01),11px);
+  }
+  #tabbar{ padding-top:6px; padding-bottom:calc(6px + var(--safe-b)); }
+  .tab{ min-height:52px; gap:2px; }
+  .content{ padding-bottom:var(--tab-clear); }
+
+  /* --- Optimize: taller hero and cards on taller phones --- */
+  .hero{ height:min(374px,90vw,calc(var(--ah) * .46)); }
+  .optrow{ min-height:clamp(168px,calc(var(--ah) * .255),212px); }
+  .seclabel{ margin-top:clamp(16px,calc(var(--ah) * .026),24px); }
+  .actblock{ margin-top:clamp(18px,calc(var(--ah) * .032),28px); }
+
+  /* --- Sensi: head + stage fill the screen exactly --- */
+  #sensiView{ min-height:100dvh;
+    padding:calc(12px + var(--safe-t)) max(var(--pad-x),var(--safe-r))
+      var(--tab-clear) max(var(--pad-x),var(--safe-l)); }
+  #sensiView.show{ display:flex; flex-direction:column; }
+  .sensi-head{ flex:0 0 auto; }
+  .sensi-head h2{ font-size:clamp(24px,calc(var(--ah) * .038),33px); }
+  .sensi-sub{ font-size:clamp(10px,calc(var(--ah) * .015),11.5px); letter-spacing:.26em; }
+  .sensi-cross{ width:clamp(34px,calc(var(--ah) * .052),44px);
+    height:clamp(34px,calc(var(--ah) * .052),44px); }
+  .sensi-stage{ flex:1 1 auto; min-height:0; display:flex;
+    flex-direction:column; margin-top:var(--fit-gap); }
+  #sensiView [hidden]{ display:none !important; }
+  .sensi-card{ margin-top:0;
+    padding:clamp(9px,calc(var(--ah) * .015),15px)
+            clamp(12px,calc(var(--ah) * .017),15px); }
+  /* selector: the wheel itself grows with the screen */
+  #sensiSelect .sensi-card,#sensiScan .sensi-card{ flex:1 1 auto; overflow:hidden;
+    min-height:0; display:flex; flex-direction:column; }
+  .sensi-sel-title{ font-size:clamp(16px,calc(var(--ah) * .026),20px); }
+  .sensi-wheel-wrap{ flex:1 1 auto; min-height:190px; margin-top:6px; }
+  .sensi-wheel{ position:absolute; inset:0; height:auto; overflow-x:hidden; }
+  .sensi-wheel-pad{ height:calc(50% - 24px); }
+  .sensi-scan-btn{ flex:0 0 auto;
+    min-height:clamp(48px,calc(var(--ah) * .066),58px);
+    margin:var(--fit-gap) auto 0;
+    font-size:clamp(15px,calc(var(--ah) * .024),18px); }
+  /* scan: phone + ring centred in the growing middle */
+  .sensi-scan-row{ flex:1 1 auto; min-height:0; align-items:center;
+    margin-top:6px; }
+  .sensi-scan-phone{ flex:0 1 clamp(98px,29vw,126px); }
+  .sensi-ring{ width:clamp(104px,calc(var(--ah) * .16),136px);
+    height:clamp(104px,calc(var(--ah) * .16),136px); }
+  .sensi-progress{ flex:0 0 auto; margin-top:var(--fit-gap); }
+  .sensi-chip .k,.sensi-chip .v{ white-space:nowrap; }
+  /* result: every section shares the height, bars spread evenly */
+  #sensiResult{ gap:var(--fit-gap); }
+  .sensi-model{ flex:0 0 auto; margin-top:0;
+    padding:clamp(6px,calc(var(--ah) * .011),11px) 14px; }
+  .sensi-model .k{ font-size:11px; }
+  .sensi-model .range{ font-size:10px; }
+  .sensi-model .name{ font-size:clamp(15px,calc(var(--ah) * .023),21px); }
+  .sensi-grid{ flex:1.2 0 auto; min-height:0; margin-top:0;
+    gap:var(--fit-gap); }
+  .sensi-left{ gap:var(--fit-gap); }
+  .sensi-spec{ display:flex; flex-direction:column; justify-content:center;
+    padding:clamp(3px,calc(var(--ah) * .007),8px) 11px; }
+  .sensi-spec .k{ font-size:clamp(9px,calc(var(--ah) * .013),12px); line-height:1.1; }
+  .sensi-spec .v{ font-size:clamp(12px,calc(var(--ah) * .018),16.5px);
+    line-height:1.1; }
+  .sensi-spec .s{ font-size:clamp(8.5px,calc(var(--ah) * .012),10.5px); line-height:1.15; }
+  .sensi-blue{ display:flex; flex-direction:column; align-items:center;
+    padding:clamp(7px,calc(var(--ah) * .012),12px); }
+  .sensi-blue .t,.sensi-blue .s{ align-self:stretch; }
+  .sensi-blue .t{ font-size:clamp(12px,calc(var(--ah) * .017),15px); line-height:1.15; }
+  .sensi-blue .s{ font-size:10.5px; line-height:1.2; }
+  .sensi-blue .phone{ flex:1 1 auto; min-height:0; width:auto;
+    max-width:clamp(52px,calc(var(--ah) * .082),80px); margin:4px auto; display:flex;
+    align-items:center; justify-content:center; }
+  .sensi-blue .phone svg{ height:100%; width:auto; max-width:100%; }
+  .sensi-cal{ flex:0 0 auto; padding:2px 10px;
+    font-size:clamp(10.5px,calc(var(--ah) * .015),12.5px); }
+  #sensiAutoCard{ flex:1.3 0 auto; min-height:0; display:flex;
+    flex-direction:column; }
+  .sensi-auto-head .t{ font-size:clamp(13px,calc(var(--ah) * .02),18px); }
+  .sensi-per{ font-size:10px; padding:3px 9px; }
+  .sensi-given{ font-size:clamp(10px,calc(var(--ah) * .014),12.5px); line-height:1.2; }
+  #sensiBars{ flex:1 1 auto; min-height:0; display:flex;
+    flex-direction:column; justify-content:space-evenly; }
+  .sensi-bar-row{ margin-top:2px; }
+  .sensi-bar-row .k{ font-size:clamp(10px,calc(var(--ah) * .014),12.5px); }
+  .sensi-bar-row .v{ font-size:clamp(13px,calc(var(--ah) * .02),19px);
+    line-height:1.1; }
+  .sensi-track{ height:4px; margin-top:1px; }
+  .sensi-duo{ flex:0 0 auto; margin-top:0; gap:var(--fit-gap); }
+  .sensi-duo .sensi-card{ padding:clamp(7px,calc(var(--ah) * .012),12px) 13px; }
+  .sensi-duo .k{ font-size:11px; }
+  .sensi-duo .s{ font-size:10px; }
+  .sensi-duo .v{ font-size:clamp(18px,calc(var(--ah) * .028),26px);
+    line-height:1.1; }
+  .sensi-duo .sensi-track{ margin-top:5px; }
+  .sensi-contrast{ flex:0 0 auto; margin-top:0;
+    padding:clamp(6px,calc(var(--ah) * .01),11px) 14px;
+    font-size:clamp(11px,calc(var(--ah) * .015),13.5px); line-height:1.25; }
+
+  /* --- Storage: one screen on every phone, height distributed
+     through hero, Smart Clean and the four rows --- */
+  #storageView{ min-height:100dvh; gap:var(--fit-gap);
+    padding:calc(10px + var(--safe-t)) max(var(--pad-x),var(--safe-r))
+      var(--tab-clear) max(var(--pad-x),var(--safe-l)); }
+  .st-top{ flex:0 0 auto; align-items:center; }
+  .st-brand .n{ font-size:clamp(14px,4.1vw,17.5px); }
+  .st-brand .s{ font-size:clamp(9.5px,2.8vw,11px); }
+  .st-pill{ max-width:none; padding:5px 9px;
+    font-size:clamp(9.5px,2.9vw,11.5px); letter-spacing:.04em; }
+  .st-pill span{ overflow:visible; text-overflow:clip; }
+  .st-title{ flex:0 0 auto; margin:0;
+    font-size:clamp(23px,calc(var(--ah) * .04),35px); line-height:1.05; }
+  .st-device{ flex:0 0 auto; margin:0; white-space:normal;
+    overflow:visible; text-overflow:clip; line-height:1.3;
+    font-size:clamp(11.5px,calc(var(--ah) * .018),13.5px); }
+  .st-hero{ flex:1.5 0 auto; min-height:0; margin-top:0;
+    align-content:center; row-gap:4px;
+    grid-template-columns:clamp(128px,36vw,152px) minmax(0,1fr);
+    padding:clamp(7px,calc(var(--ah) * .014),14px)
+            clamp(11px,3.4vw,14px); }
+  .st-ring{ width:clamp(74px,min(calc(var(--ah) * .124),26vw),112px);
+    height:clamp(74px,min(calc(var(--ah) * .124),26vw),112px); }
+  .st-ring-c .pct{ font-size:clamp(17px,calc(var(--ah) * .028),22px); }
+  .st-legend{ flex-wrap:nowrap; gap:4px; margin-top:0; }
+  .st-legend>span{ padding:2px 4px; font-size:clamp(8.5px,2.6vw,9.5px); gap:3px; }
+  html[dir="rtl"] .st-hero{ grid-template-columns:clamp(140px,40vw,162px) minmax(0,1fr); }
+  .st-map-k{ font-size:10px; }
+  .st-hero-r .k{ font-size:clamp(11px,calc(var(--ah) * .017),13px); }
+  .st-hero-r .v{ font-size:clamp(20px,min(calc(var(--ah) * .041),8vw),36px); }
+  .st-hero-r .div{ margin:clamp(4px,calc(var(--ah) * .008),8px) 0; }
+  .st-map{ height:9px; }
+  .st-smart{ flex:.55 0 auto; min-height:0; margin-top:0;
+    padding:clamp(6px,calc(var(--ah) * .012),11px) 12px; }
+  .st-smart-icon{ width:clamp(31px,calc(var(--ah) * .048),41px);
+    height:clamp(31px,calc(var(--ah) * .048),41px); }
+  .st-smart-name{ font-size:clamp(15.5px,calc(var(--ah) * .024),19px); }
+  .st-smart-sub{ white-space:normal; overflow:visible;
+    text-overflow:clip; line-height:1.3;
+    font-size:clamp(11px,calc(var(--ah) * .016),12.5px); }
+  .st-rows{ flex:2.4 0 auto; min-height:0; margin-top:0;
+    gap:clamp(5px,calc(var(--ah) * .01),9px); }
+  .st-row{ flex:1 1 0; min-height:42px;
+    padding:clamp(4px,calc(var(--ah) * .008),8px) 11px; }
+  .st-row-icon{ width:clamp(29px,calc(var(--ah) * .045),39px);
+    height:clamp(29px,calc(var(--ah) * .045),39px); }
+  .st-row-icon svg{ width:84%; height:84%; }
+  .st-row-name{ white-space:normal; overflow:visible; text-overflow:clip;
+    font-size:clamp(13.5px,calc(var(--ah) * .021),16.5px); }
+  .st-row-desc{ white-space:normal; overflow:visible; text-overflow:clip;
+    line-height:1.3; font-size:clamp(10.5px,calc(var(--ah) * .015),12px); }
+  .st-row-track{ margin-top:3px; }
+  .st-row-val .num{ font-size:clamp(16px,min(calc(var(--ah) * .028),5.6vw),22px); }
+  .st-row-val .share{ margin-top:2px; padding:1px 7px; font-size:10.5px; }
+  .st-cta{ flex:0 0 auto; margin-top:0; padding-top:0; }
+  .st-btn{ min-height:clamp(48px,calc(var(--ah) * .074),63px);
+    padding:7px 14px 6px; }
+  .st-btn .lbl{ font-size:clamp(16px,min(calc(var(--ah) * .027),5.4vw),22px); }
+  .st-btn .sub{ font-size:clamp(11px,min(calc(var(--ah) * .017),3.6vw),13.5px); }
+  .st-exact{ margin-top:6px; font-size:11px; }
+
+  /* --- Device placeholder: centred in the usable height --- */
+  #placeholder{ min-height:100dvh;
+    padding:calc(20px + var(--safe-t)) max(22px,var(--safe-r))
+      var(--tab-clear) max(22px,var(--safe-l)); }
+  #placeholder.show{ display:flex; flex-direction:column;
+    align-items:center; justify-content:center; }
+  #placeholder .pic{ width:clamp(76px,calc(var(--ah) * .13),114px);
+    height:clamp(76px,calc(var(--ah) * .13),114px);
+    margin:0 0 clamp(16px,calc(var(--ah) * .03),28px);
+    border-radius:clamp(20px,calc(var(--ah) * .032),30px); }
+  #placeholder .pic svg{ width:52%; height:52%; }
+  #placeholder h2{ font-size:clamp(27px,calc(var(--ah) * .046),40px);
+    margin:0 0 8px; }
+  #placeholder p{ max-width:340px;
+    margin:0 0 clamp(20px,calc(var(--ah) * .04),36px);
+    font-size:clamp(13.5px,calc(var(--ah) * .019),15.5px); }
+  #backBtn{ min-height:clamp(48px,calc(var(--ah) * .066),58px);
+    padding:10px 30px; font-size:clamp(15px,calc(var(--ah) * .023),18px); }
+  /* shortest phones (iPhone 7 / 8 / SE): Sensi result still
+     fits one screen, same layout, a touch denser */
+  @media (max-height:700px){
+    #sensiResult{ gap:5px; }
+    .sensi-model{ padding:5px 12px; }
+    .sensi-spec{ padding:2px 10px; }
+    .sensi-blue{ padding:6px; }
+    #sensiAutoCard{ padding:7px 12px; }
+    .sensi-left{ gap:5px; }
+    .sensi-bar-row .v{ font-size:12.5px; }
+    .sensi-duo .sensi-card{ padding:6px 12px; }
+    .sensi-duo .v{ font-size:17px; }
+    .sensi-contrast{ padding:5px 10px; font-size:10.5px; }
+    #storageView{ gap:5px; }
+    .st-btn{ min-height:46px; }
+  }
 </style>
 </head>
 <body class="locked">
