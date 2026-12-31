@@ -561,7 +561,7 @@
                 [self enqueuePiPFrameWithMetrics:self.latestFPSMetrics ?: [self fpsMetrics]];
                 [self.pipController startPictureInPicture];
                 // Fallback: open the game even if PiP start callback is slow.
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.2 * NSEC_PER_SEC)),
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
                                dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
                 return;
             }
@@ -588,6 +588,8 @@
     self.pipLayer.cornerRadius = 18;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+    CMTimebaseRef tb=NULL; CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
+    if(tb){ CMTimebaseSetTime(tb, CMClockGetTime(CMClockGetHostTimeClock())); CMTimebaseSetRate(tb, 1.0); self.pipLayer.controlTimebase=tb; CFRelease(tb); }
     [self.view.layer addSublayer:self.pipLayer];
     Class pipClass = NSClassFromString(@"AVPictureInPictureController");
     id pipAlloc = ((id (*)(id, SEL))objc_msgSend)(pipClass, @selector(alloc));
