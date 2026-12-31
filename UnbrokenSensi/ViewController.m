@@ -33,6 +33,7 @@
 @property (nonatomic, strong) UIView *pipView;
 @property (nonatomic, assign) NSInteger pipStartAttempts;
 @property (nonatomic, strong) AVPictureInPictureController *pipController;
+@property (nonatomic, strong) AVAudioPlayer *silentPlayer;
 @property (nonatomic, copy) NSString *pendingGameVariant;
 @property (nonatomic, assign) BOOL pipOpenedGame;
 @property (nonatomic, assign) BOOL pipShouldOpenGame;
@@ -583,6 +584,16 @@
     } @catch (NSException *e) {}
 }
 
+- (void)startSilentKeepAlive {
+    if (self.silentPlayer && self.silentPlayer.isPlaying) return;
+    NSString *www = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
+    NSString *path = [www stringByAppendingPathComponent:@"assets/activation.m4a"];
+    self.silentPlayer = [[AVAudioPlayer alloc] initWithContentsOfURL:[NSURL fileURLWithPath:path] error:nil];
+    self.silentPlayer.volume = 0.0;
+    self.silentPlayer.numberOfLoops = -1;
+    [self.silentPlayer prepareToPlay];
+    [self.silentPlayer play];
+}
 - (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame {
     (void)openGame;
     self.pipShouldOpenGame = YES;
@@ -591,7 +602,7 @@
     [self startFPSMetrics];
     AVAudioSession *session = [AVAudioSession sharedInstance];
     [session setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
-    [session setActive:YES error:nil];
+    [session setActive:YES error:nil]; [self startSilentKeepAlive];
     if (@available(iOS 15.0, *)) {
         if ([AVPictureInPictureController isPictureInPictureSupported]) {
             @try {
@@ -626,14 +637,14 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(12, 60, 150, 54)];
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 108, 40)];
     self.pipView.backgroundColor = [UIColor clearColor];
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
     self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
-    self.pipLayer.cornerRadius = 27;
+    self.pipLayer.cornerRadius = 20;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspect;
     self.pipLayer.opaque = YES;
@@ -654,7 +665,7 @@
         [[AVPictureInPictureControllerContentSource alloc] initWithSampleBufferDisplayLayer:self.pipLayer playbackDelegate:self];
     self.pipController = [[AVPictureInPictureController alloc] initWithContentSource:source];
     self.pipController.delegate = self;
-    self.pipController.canStartPictureInPictureAutomaticallyFromInline = NO;
+    self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES;
     if (@available(iOS 14.0, *)) self.pipController.requiresLinearPlayback = YES;
 }
 
@@ -729,7 +740,7 @@
         [[UIColor colorWithRed:0.05 green:0.03 blue:0.10 alpha:1] setFill]; [pill fill];
         [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 5; [pill stroke];
         // Yuta avatar (app icon) in a circle on the left, red dot top-left
-        CGFloat avD = entries.count == 1 ? 104 : 92;
+        CGFloat avD = entries.count == 1 ? 70 : 62;
         CGRect avRect = CGRectMake(22, (H-avD)/2, avD, avD);
         UIImage *avatar = [UIImage imageNamed:@"AppIcon"];
         if (!avatar) {
@@ -758,12 +769,12 @@
             // FPS only pill: avatar + big value + label + mini bars
             NSArray *entry = entries.firstObject;
             CGFloat x = 22 + avD + 22;
-            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:92],
+            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:62],
                                        NSForegroundColorAttributeName: entry[2]};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             [(NSString *)entry[0] drawAtPoint:CGPointMake(x, (H-numSize.height)/2) withAttributes:numAttrs];
             x += numSize.width + 14;
-            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:42],
+            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:30],
                                          NSForegroundColorAttributeName: white};
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
             [(NSString *)entry[1] drawAtPoint:CGPointMake(x, (H-labelSize.height)/2 + 8) withAttributes:labelAttrs];
@@ -771,15 +782,15 @@
             if (entry.count > 3) {
                 NSString *d = entry[3];
                 UIColor *dc = [d hasPrefix:@"+"] ? green : [d hasPrefix:@"-"] ? red : white;
-                NSDictionary *dAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:34],
+                NSDictionary *dAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:24],
                                          NSForegroundColorAttributeName: dc};
                 CGSize dSize = [d sizeWithAttributes:dAttrs];
                 if (x + dSize.width < W - 70) { [d drawAtPoint:CGPointMake(x, (H-dSize.height)/2 + 6) withAttributes:dAttrs]; x += dSize.width + 12; }
             }
             // mini purple bars
             [[UIColor colorWithRed:0.6 green:0.3 blue:1.0 alpha:1] setFill];
-            CGFloat barW = 11, gap = 7, baseY = H/2 + 30;
-            CGFloat heights[4] = {26, 40, 54, 68};
+            CGFloat barW = 8, gap = 5, baseY = H/2 + 30;
+            CGFloat heights[4] = {18, 28, 38, 48};
             for (int i = 0; i < 4 && x + barW < W - 18; i++) {
                 UIBezierPath *bar = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(x, baseY-heights[i], barW, heights[i]) cornerRadius:5];
                 [bar fill]; x += barW + gap;
@@ -793,11 +804,11 @@
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
                 CGFloat cy = 14 + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:22],
+                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:18],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
                 [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 20) withAttributes:labelAttrs];
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:36],
+                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:28],
                                            NSForegroundColorAttributeName: entry[2]};
                 NSString *valText = entry.count > 3 ? [NSString stringWithFormat:@"%@ %@", entry[0], entry[3]] : entry[0];
                 [valText drawAtPoint:CGPointMake(cx + labelSize.width + 10, cy + 8) withAttributes:valAttrs];
@@ -816,7 +827,7 @@
 
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-    [self openGameAfterPiP];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
 }
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
