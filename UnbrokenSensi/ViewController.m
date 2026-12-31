@@ -1,6 +1,7 @@
 #import "ViewController.h"
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
+#import <Photos/Photos.h>
 #include <sys/utsname.h>
 
 @interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate>
@@ -12,6 +13,8 @@
 @property (nonatomic, strong) AVAudioPlayer *activationPlayer;
 @property (nonatomic, strong) AVPlayerLayer *headerLayer;
 @property (nonatomic, assign) CGFloat headerHeight;
+@property (nonatomic, assign) unsigned long long photosBytes;
+@property (nonatomic, assign) BOOL breakdownRequested;
 @end
 
 @implementation ViewController
@@ -68,6 +71,7 @@
     [ucc addScriptMessageHandler:self name:@"headerVideo"];
     [ucc addScriptMessageHandler:self name:@"playActivation"];
     [ucc addScriptMessageHandler:self name:@"cleanStorage"];
+    [ucc addScriptMessageHandler:self name:@"requestStorageBreakdown"];
     config.userContentController = ucc;
     config.allowsInlineMediaPlayback = YES;
     if (@available(iOS 10.0, *)) {
@@ -208,7 +212,11 @@
         @"usedBytes": @(used),
         @"nativeIntroPlayed": @YES,
         @"nativeHeaderVideo": @YES,
-        @"cacheBytes": @([self appCacheBytes])
+        @"cacheBytes": @([self appCacheBytes]),
+        @"appsBytes": @([self appsBytes]),
+        @"filesBytes": @([self filesBytes]),
+        @"photosBytes": @(self.photosBytes),
+        @"photosAuthorized": @([PHPhotoLibrary authorizationStatus]==PHAuthorizationStatusAuthorized||[PHPhotoLibrary authorizationStatus]==PHAuthorizationStatusLimited)
     };
 }
 
@@ -240,6 +248,8 @@
                 if (vis.boolValue) [self.headerPlayer play]; else [self.headerPlayer pause];
             }
         }
+    } else if ([message.name isEqualToString:@"requestStorageBreakdown"]) {
+        [self requestStorageBreakdown];
     } else if ([message.name isEqualToString:@"cleanStorage"]) {
         [self cleanStorage];
     } else if ([message.name isEqualToString:@"playActivation"]) {
@@ -262,6 +272,15 @@
 - (unsigned long long)appCacheBytes {
     NSString *caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, YES).firstObject;
     return [self sizeOfDirectory:caches] + [self sizeOfDirectory:NSTemporaryDirectory()];
+}
+- (unsigned long long)filesBytes { NSString *d=NSSearchPathForDirectoriesInDomains(NSDocumentDirectory,NSUserDomainMask,YES).firstObject; return [self sizeOfDirectory:d]; }
+- (unsigned long long)appsBytes { unsigned long long b=[self sizeOfDirectory:[[NSBundle mainBundle] bundlePath]]; NSString *lib=NSSearchPathForDirectoriesInDomains(NSLibraryDirectory,NSUserDomainMask,YES).firstObject; return b+[self sizeOfDirectory:lib]+[self filesBytes]; }
+- (void)requestStorageBreakdown {
+  void (^calc)(void)=^{ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{ unsigned long long total=0; PHFetchResult *r=[PHAsset fetchAssetsWithOptions:nil]; for(PHAsset *a in r){ for(PHAssetResource *res in [PHAssetResource assetResourcesForAsset:a]){ NSNumber *sz=[res valueForKey:@"fileSize"]; if(sz) total+=sz.unsignedLongLongValue; } } dispatch_async(dispatch_get_main_queue(),^{ self.photosBytes=total; [self pushFreshDeviceInfo]; }); }); };
+  PHAuthorizationStatus st=[PHPhotoLibrary authorizationStatus];
+  if(st==PHAuthorizationStatusAuthorized||st==PHAuthorizationStatusLimited) calc();
+  else if(st==PHAuthorizationStatusNotDetermined && !self.breakdownRequested){ self.breakdownRequested=YES; [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus s){ if(s==PHAuthorizationStatusAuthorized||s==PHAuthorizationStatusLimited) calc(); }]; }
+  else [self pushFreshDeviceInfo];
 }
 - (void)cleanStorage {
     unsigned long long before = [self appCacheBytes];
