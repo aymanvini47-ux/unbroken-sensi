@@ -1912,7 +1912,7 @@ static void KKPOpenGrid(UIViewController *from, NSString *title, PHAssetCollecti
         BOOL active = ![scene respondsToSelector:@selector(activationState)] ||
                       [scene activationState] == 0;
         for (UIWindow *win in [scene windows]) {
-            if (!win || [win hidden] || [win windowLevel] != 0) continue;
+            if (!win || [win isHidden] || [win windowLevel] != 0) continue;
             if ([win bounds].size.width < 50 || [win bounds].size.height < 50) continue;
             if ([win isKeyWindow] && active) return win;
             if (!fallback && active) fallback = win;
@@ -1923,7 +1923,7 @@ static void KKPOpenGrid(UIViewController *from, NSString *title, PHAssetCollecti
     // Pre-scene fallback, only if the host OS still provides it.
     if ([app respondsToSelector:@selector(windows)]) {
         for (UIWindow *win in [app windows])
-            if (win && ![win hidden] && [win windowLevel] == 0) return win;
+            if (win && ![win isHidden] && [win windowLevel] == 0) return win;
     }
     return nil;
 }
