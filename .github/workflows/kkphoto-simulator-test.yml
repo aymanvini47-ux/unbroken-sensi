@@ -1,0 +1,52 @@
+name: KKPhotoUI simulator test
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [kkphoto-test]
+    paths:
+      - ".github/workflows/kkphoto-simulator-test.yml"
+      - "kkphoto-test/**"
+
+jobs:
+  simulator-test:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          ls /Applications | grep Xcode || true
+          xcodebuild -version
+
+      - name: Build host + KKPhotoUI and test in simulator
+        run: bash kkphoto-test/run-sim-test.sh
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kkphoto-simulator-test
+          path: kkphoto-test/results-out/
+          if-no-files-found: warn
+
+      - name: Publish results to kkphoto-test-results branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +x
+          rm -rf /tmp/results-repo
+          mkdir -p /tmp/results-repo
+          cp -R kkphoto-test/results-out/. /tmp/results-repo/ 2>/dev/null || true
+          cd /tmp/results-repo
+          git init -q
+          git config user.name "kkphoto-sim-test"
+          git config user.email "kkphoto-sim-test@users.noreply.github.com"
+          git add -A
+          git commit -q -m "KKPhotoUI simulator test results ${GITHUB_RUN_NUMBER} ${GITHUB_SHA}" || true
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:kkphoto-test-results
