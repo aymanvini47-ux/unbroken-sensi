@@ -5200,10 +5200,10 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
     document.addEventListener("visibilitychange", onVis);
     /* 1) native starts the small FPS square; it must not also
        open Free Fire — step 3 below is the single opener */
-    fpsPost("activeFPS", { action:"activeFPS", variant:gameVersion,
+    var nativeStarted = fpsPost("activeFPS", { action:"activeFPS", variant:gameVersion,
       overlay:overlay, overlaySize:"compact", overlayDraggable:true,
       overlayColor:"auto", fpsColorThresholds:{ good:0.92, medium:0.6 },
-      refreshRate:fpsCap, openGame:false, openAfterMs:1400 });
+      refreshRate:fpsCap, openGame:true, openAfterMs:1400 });
     function attempt(){
       /* already in the game (or PiP took us there): do nothing,
          the return handler resets us — never navigate twice */
@@ -5215,7 +5215,7 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
     }
     /* 2+3) let the square fully start in the foreground first,
        then open Free Fire exactly once */
-    later(attempt, 1400);
+    if (!nativeStarted) later(attempt, 1400);
     /* failsafe: never stay stuck in "going" if nothing happened */
     later(function(){
       if (fpsGoing && !left && !document.hidden) finish("");

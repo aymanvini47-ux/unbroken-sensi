@@ -26,6 +26,7 @@
 @property (nonatomic, assign) NSInteger fpsFrameCount;
 @property (nonatomic, assign) CFTimeInterval fpsLastTime;
 @property (nonatomic, assign) double currentFPS;
+@property (nonatomic, assign) double previousOverlayFPS;
 @property (nonatomic, assign) unsigned long long prevCpuUsed;
 @property (nonatomic, assign) unsigned long long prevCpuTotal;
 @property (nonatomic, strong) AVSampleBufferDisplayLayer *pipLayer;
@@ -400,6 +401,14 @@
     BOOL maxFirst = [variant.lowercaseString containsString:@"max"];
     NSArray<NSString *> *schemes = maxFirst ? @[@"freefiremax://", @"freefire://"]
                                             : @[@"freefire://", @"freefiremax://"];
+    // Prefer selected variant, but use whichever Free Fire is installed.
+    for (NSString *scheme in schemes) {
+        NSURL *url = [NSURL URLWithString:scheme];
+        if ([[UIApplication sharedApplication] canOpenURL:url]) {
+            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+            return;
+        }
+    }
     [self openFirstAvailableScheme:schemes index:0];
 }
 
@@ -521,6 +530,7 @@
     return @{
         @"fps": @(round(fps)),
         @"maxFps": @([UIScreen mainScreen].maximumFramesPerSecond),
+        @"refreshRate": @([UIScreen mainScreen].maximumFramesPerSecond),
         @"cpuPercent": @([self cpuUsagePercent]),
         @"ramUsedBytes": @(usedRam),
         @"ramTotalBytes": @(totalRam),
@@ -616,7 +626,7 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipView.hidden = NO; return; }
+    if (self.pipController && self.pipLayer) { self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
     self.pipView = [[UIView alloc] initWithFrame:CGRectMake(12, 60, 150, 54)];
     self.pipView.backgroundColor = [UIColor clearColor];
@@ -678,8 +688,12 @@
         NSMutableArray<NSArray *> *entries = [NSMutableArray array];
         for (NSString *key in selection) {
             if ([key isEqualToString:@"fps"]) {
-                UIColor *c = fps >= 50 ? green : fps >= 30 ? yellow : red;
-                [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
+                double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
+                UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
+                double delta = self.previousOverlayFPS > 0 ? round(fps) - round(self.previousOverlayFPS) : 0;
+                NSString *deltaText = delta > 0 ? [NSString stringWithFormat:@"+%d", (int)delta]
+                                    : delta < 0 ? [NSString stringWithFormat:@"%d", (int)delta] : @"0";
+                [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c, deltaText]];
             } else if ([key isEqualToString:@"cpu"]) {
                 UIColor *c = cpu < 60 ? green : cpu < 85 ? yellow : red;
                 [entries addObject:@[[NSString stringWithFormat:@"%d%%", (int)round(cpu)], @"CPU", c]];
@@ -692,9 +706,11 @@
             }
         }
         if (entries.count == 0) {
-            UIColor *c = fps >= 50 ? green : fps >= 30 ? yellow : red;
-            [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
+            double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
+            UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
+            [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c, @"0"]];
         }
+        self.previousOverlayFPS = fps;
 
 
         UIGraphicsPushContext(ctx);
@@ -745,7 +761,15 @@
                                          NSForegroundColorAttributeName: white};
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
             [(NSString *)entry[1] drawAtPoint:CGPointMake(x, (H-labelSize.height)/2 + 8) withAttributes:labelAttrs];
-            x += labelSize.width + 16;
+            x += labelSize.width + 10;
+            if (entry.count > 3) {
+                NSString *d = entry[3];
+                UIColor *dc = [d hasPrefix:@"+"] ? green : [d hasPrefix:@"-"] ? red : white;
+                NSDictionary *dAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:34],
+                                         NSForegroundColorAttributeName: dc};
+                CGSize dSize = [d sizeWithAttributes:dAttrs];
+                if (x + dSize.width < W - 70) { [d drawAtPoint:CGPointMake(x, (H-dSize.height)/2 + 6) withAttributes:dAttrs]; x += dSize.width + 12; }
+            }
             // mini purple bars
             [[UIColor colorWithRed:0.6 green:0.3 blue:1.0 alpha:1] setFill];
             CGFloat barW = 11, gap = 7, baseY = H/2 + 30;
@@ -769,7 +793,8 @@
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
                 NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:36],
                                            NSForegroundColorAttributeName: entry[2]};
-                [(NSString *)entry[0] drawAtPoint:CGPointMake(cx + labelSize.width + 10, cy + 8) withAttributes:valAttrs];
+                NSString *valText = entry.count > 3 ? [NSString stringWithFormat:@"%@ %@", entry[0], entry[3]] : entry[0];
+                [valText drawAtPoint:CGPointMake(cx + labelSize.width + 10, cy + 8) withAttributes:valAttrs];
             }
         }
         UIGraphicsPopContext();
