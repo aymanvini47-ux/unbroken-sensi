@@ -655,9 +655,9 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 144, 64); self.pipLayer.frame = self.pipView.bounds; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 96, 120); self.pipLayer.frame = self.pipView.bounds; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 144, 64)];
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 96, 120)];
     self.pipView.backgroundColor = [UIColor clearColor];
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
@@ -690,7 +690,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 360, H = 160;
+    const int W = 240, H = 300;
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -750,8 +750,8 @@
         CGContextTranslateCTM(ctx, 0, H);
         CGContextScaleCTM(ctx, 1, -1);
         // Small square-ish rectangle: Yuta logo as moving translucent background
-        CGFloat radius = 28;
-        CGRect pillRect = CGRectMake(4,4,W-8,H-8);
+        CGFloat radius = 24;
+        CGRect pillRect = CGRectMake(10,(H-90)/2,220,90);
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
         [[UIColor blackColor] setFill]; [pill fill]; // pill background black, Yuta moves over it
         static UIImage *yutaImg = nil;
@@ -942,10 +942,10 @@
             [pill addClip];
             double phase = [[NSDate date] timeIntervalSince1970];
             CGFloat osc = (CGFloat)(sin(phase * 1.6) * 8.0); // Yuta oscillates left/right
-            CGFloat imgH = pillRect.size.height * 1.9, imgW = imgH;
+            CGFloat imgH = pillRect.size.height * 2.6, imgW = imgH;
             [yutaImg drawInRect:CGRectMake((W - imgW) / 2 + osc, pillRect.origin.y + (pillRect.size.height - imgH) / 2, imgW, imgH)
-                      blendMode:kCGBlendModeNormal alpha:0.55];
-            [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.35] setFill];
+                      blendMode:kCGBlendModeNormal alpha:0.95];
+            [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.12] setFill];
             UIRectFill(pillRect);
             CGContextRestoreGState(ctx);
         }
@@ -956,24 +956,24 @@
             // Only FPS counter over moving Yuta background: no bars, no delta
             NSArray *entry = entries.firstObject;
             NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:42],
-                                       NSForegroundColorAttributeName: entry[2]};
+                                       NSForegroundColorAttributeName: entry[2], NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-4};
             NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:22],
                                          NSForegroundColorAttributeName: white};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
             CGFloat totalW = numSize.width + 14 + labelSize.width;
             CGFloat startX = (W-totalW)/2;
-            [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, (H-numSize.height)/2) withAttributes:numAttrs];
-            [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+14, (H-labelSize.height)/2+4) withAttributes:labelAttrs];
+            [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, pillRect.origin.y+(pillRect.size.height-numSize.height)/2) withAttributes:numAttrs];
+            [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+14, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+4) withAttributes:labelAttrs];
         } else {
             // Compact 2x2 grid over Yuta background
-            CGFloat gridX = 24;
-            CGFloat colW = (W - gridX - 14) / 2;
+            CGFloat gridX = pillRect.origin.x + 14;
+            CGFloat colW = (pillRect.size.width - 28) / 2;
             CGFloat rowH = 30;
             for (NSUInteger i = 0; i < entries.count; i++) {
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
-                CGFloat cy = pillRect.origin.y + 4 + (i / 2) * rowH;
+                CGFloat cy = pillRect.origin.y + 10 + (i / 2) * rowH;
                 NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:13],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
                 [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 12) withAttributes:labelAttrs];
