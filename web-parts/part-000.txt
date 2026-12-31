@@ -1720,7 +1720,7 @@
       stSmartDoneGeneric:"DONE · empty space ready",
       stProtectedNoteShort:"iOS protects Apps and Photos sizes",
       stAppsDesc:"Largest apps first · protected by iOS", stAppsDescKnown:"Largest apps first · on this device",
-      stPhotosDesc:"Similar & duplicates · protected by iOS", stPhotosDescKnown:"Similar & duplicates · on this device", stPhotosDescDenied:"Photos permission not given · size hidden",
+      stPhotosDesc:"Similar & duplicates · protected by iOS", stPhotosDescKnown:"Similar & duplicates · on this device", stPhotosDescDenied:"Tap to allow Photos",
       stHarmfulDesc:"Junk · harmful · cache",
       stCleanedDesc:"Cleaned · nothing harmful",
       stErasingBtn:"ERASING DIRTY SPACE · {p}%",
@@ -1795,7 +1795,7 @@
       stSmartDoneGeneric:"PRONTO · espaço vazio pronto",
       stProtectedNoteShort:"O iOS protege os tamanhos de Apps e Fotos",
       stAppsDesc:"Maiores apps primeiro · protegido pelo iOS", stAppsDescKnown:"Maiores apps primeiro · neste dispositivo",
-      stPhotosDesc:"Semelhantes e duplicadas · protegido pelo iOS", stPhotosDescKnown:"Semelhantes e duplicadas · neste dispositivo", stPhotosDescDenied:"Permissão de Fotos não dada · tamanho oculto",
+      stPhotosDesc:"Semelhantes e duplicadas · protegido pelo iOS", stPhotosDescKnown:"Semelhantes e duplicadas · neste dispositivo", stPhotosDescDenied:"Toque para permitir Fotos",
       stHarmfulDesc:"Lixo · prejudicial · cache",
       stCleanedDesc:"Limpo · nada prejudicial",
       stErasingBtn:"APAGANDO ESPAÇO SUJO · {p}%",
@@ -1870,7 +1870,7 @@
       stSmartDoneGeneric:"تم · المساحة الفارغة جاهزة",
       stProtectedNoteShort:"iOS يحمي أحجام التطبيقات والصور",
       stAppsDesc:"أكبر التطبيقات أولًا · محمي من iOS", stAppsDescKnown:"أكبر التطبيقات أولًا · على هذا الجهاز",
-      stPhotosDesc:"متشابهة ومكررة · محمي من iOS", stPhotosDescKnown:"متشابهة ومكررة · على هذا الجهاز", stPhotosDescDenied:"إذن الصور غير ممنوح · الحجم مخفي",
+      stPhotosDesc:"متشابهة ومكررة · محمي من iOS", stPhotosDescKnown:"متشابهة ومكررة · على هذا الجهاز", stPhotosDescDenied:"اضغط للسماح بالصور",
       stHarmfulDesc:"زائد · مضر · كاش",
       stCleanedDesc:"نظيف · لا شيء مضر",
       stErasingBtn:"جارٍ مسح المساحة المتسخة · {p}%",
@@ -2475,6 +2475,7 @@
   var sharedStorage = { totalBytes:null, usedBytes:null, freeBytes:null,
                         cacheBytes:null, appsBytes:null, filesBytes:null,
                         photosBytes:null, photosDenied:false,
+                        photosAuthorized:null,
                         source:null, updatedAt:null };
   window.UnbrokenSharedStorage = sharedStorage;
   window.getUnbrokenStorage = function(){ return sharedStorage; };
@@ -2486,6 +2487,7 @@
         freeBytes:sharedStorage.freeBytes, cacheBytes:sharedStorage.cacheBytes,
         appsBytes:sharedStorage.appsBytes, filesBytes:sharedStorage.filesBytes,
         photosBytes:sharedStorage.photosBytes,
+        photosAuthorized:sharedStorage.photosAuthorized,
         source:sharedStorage.source } }));
     }catch(e){}
   }
@@ -2538,6 +2540,8 @@
     });
     if (breakdown && breakdown._photosDenied != null)
       sharedStorage.photosDenied = !!breakdown._photosDenied;
+    if (breakdown && breakdown._photosAuthorized != null)
+      sharedStorage.photosAuthorized = !!breakdown._photosAuthorized;
     sharedStorage.source = "native";
     sharedStorage.updatedAt = Date.now();
     renderStorage(); publishStorage();
@@ -2705,10 +2709,27 @@
         ownNull(["photosBytes","photoBytes","mediaBytes"])
     };
     if (photosDenied){
+      /* photosAuthorized:false — no size is shown; the Photos row
+         reads "Tap to allow Photos" and tapping it re-posts
+         requestStorageBreakdown so native opens permission/settings */
       breakdown.photosBytes = null;
       breakdown._photosDenied = true;
-    } else if (photosAllowed || breakdown.photosBytes != null){
+      breakdown._photosAuthorized = false;
+    } else if (photosAllowed){
       breakdown._photosDenied = false;
+      breakdown._photosAuthorized = true;
+    } else if (breakdown.photosBytes != null &&
+               !(breakdown.photosBytes === 0 &&
+                 sharedStorage.photosBytes > 0)){
+      /* a real size arrived without an explicit status: authorized.
+         A bare 0 with no status never overwrites a known real size
+         (a generic device-info push must not blank Photos to
+         0.00 GB); an explicit authorized 0 still shows as 0. */
+      breakdown._photosDenied = false;
+      breakdown._photosAuthorized = true;
+    } else if (breakdown.photosBytes === 0 &&
+               sharedStorage.photosBytes > 0){
+      breakdown.photosBytes = null; /* keep the known real size */
     }
     if (!updateSharedStorage(total, used, free, cache, breakdown)){
       /* breakdown-only push: keep the real row values even before
@@ -2721,6 +2742,8 @@
       });
       if (breakdown._photosDenied != null)
         sharedStorage.photosDenied = !!breakdown._photosDenied;
+      if (breakdown._photosAuthorized != null)
+        sharedStorage.photosAuthorized = !!breakdown._photosAuthorized;
       if (sharedStorage.source !== "native") renderStorage();
       else if (typeof renderStorageTab === "function") renderStorageTab();
     }
@@ -4251,7 +4274,8 @@
     if (s.source !== "native" || !s.totalBytes) return null;
     return { total:s.totalBytes, used:s.usedBytes, free:s.freeBytes,
              harm:s.cacheBytes, apps:s.appsBytes,
-             files:s.filesBytes, photos:s.photosBytes };
+             files:s.filesBytes,
+             photos:s.photosAuthorized === false ? null : s.photosBytes };
   }
   /* Row value right now: the animated figure while a tween owns
      the numbers, otherwise the latest native reading itself — so
@@ -4264,6 +4288,8 @@
       var dispKey = key === "harmful" ? "harm" : key;
       if (tg[dispKey] != null) return stDisp[dispKey];
     }
+    if (key === "photos" && sharedStorage.photosAuthorized === false)
+      return null;
     return sharedStorage[ST_ROW_FIELD[key]];
   }
   function stFmtNumGB(bytes){ /* category rows always read in GB */
@@ -4346,13 +4372,30 @@
       els.name.textContent = t(r.nameKey);
       if (r.key === "harmful" && stState === "done")
         els.desc.textContent = t("stCleanedDesc");
-      else if (r.key === "photos" && sharedStorage.photosDenied &&
-               sharedStorage.photosBytes == null)
+      else if (r.key === "photos" &&
+               sharedStorage.photosAuthorized === false)
         els.desc.textContent = t("stPhotosDescDenied");
+      else if (r.key === "photos" &&
+               sharedStorage.photosAuthorized === true)
+        els.desc.textContent = t("stPhotosDescKnown");
       else if (r.key !== "harmful" &&
                sharedStorage[ST_ROW_FIELD[r.key]] != null)
         els.desc.textContent = t(r.descKey + "Known");
       else els.desc.textContent = t(r.descKey);
+      if (r.key === "photos"){
+        /* tappable only while Photos is not authorized */
+        var tappable = sharedStorage.photosAuthorized === false;
+        els.el.style.cursor = tappable ? "pointer" : "";
+        if (tappable){
+          els.el.setAttribute("role", "button");
+          els.el.setAttribute("tabindex", "0");
+          els.el.setAttribute("aria-label", t("stPhotosDescDenied"));
+        } else {
+          els.el.removeAttribute("role");
+          els.el.removeAttribute("tabindex");
+          els.el.removeAttribute("aria-label");
+        }
+      }
     });
     var done = stState === "done";
     $("stHero").classList.toggle("done", done);
@@ -4477,20 +4520,28 @@
     }
   }
 
-  function requestStorageBreakdown(){
+  function requestStorageBreakdown(openPhotosPermission){
     var posted = false;
+    /* a tap on the Photos row (photosAuthorized:false) carries the
+       flag so native opens the Photos permission prompt / Settings;
+       routine start/entry refreshes post without it */
+    var payload = { action:"requestStorageBreakdown" };
+    if (openPhotosPermission){
+      payload.openPhotosPermission = true;
+      payload.requestPhotosPermission = true;
+    }
     try{
       var h = window.webkit && window.webkit.messageHandlers &&
               window.webkit.messageHandlers.requestStorageBreakdown;
       if (h && h.postMessage){
-        h.postMessage({ action:"requestStorageBreakdown" });
+        h.postMessage(payload);
         posted = true;
       }
     }catch(e){}
     try{
       if (window.UnbrokenDevice &&
           typeof window.UnbrokenDevice.requestStorageBreakdown === "function"){
-        window.UnbrokenDevice.requestStorageBreakdown();
+        window.UnbrokenDevice.requestStorageBreakdown(payload);
         posted = true;
       }
     }catch(e){}
@@ -4499,14 +4550,47 @@
   /* Permission at the beginning: ask for the breakdown (and with
      it Photos access) as soon as the app starts, not only when
      Storage is first opened; if the native bridge is not up yet,
-     ask the moment it announces itself. Storage entry re-asks
+     ask the moment it announces itself, retrying briefly until
+     the request really reaches native. Storage entry re-asks
      every time so the GB values stay fresh per device/entry. */
   var stStartRequested = requestStorageBreakdown();
-  if (!stStartRequested)
+  if (!stStartRequested){
     window.addEventListener("UnbrokenDeviceReady", function(){
       if (!stStartRequested)
         stStartRequested = requestStorageBreakdown();
     });
+    [300, 1000, 2500, 5000].forEach(function(ms){
+      setTimeout(function(){
+        if (!stStartRequested)
+          stStartRequested = requestStorageBreakdown();
+      }, ms);
+    });
+  }
+  /* Photos row tap: only while photosAuthorized is false. Posts
+     requestStorageBreakdown so native opens permission/settings;
+     on return to the app the breakdown is re-read once, so an
+     authorized photosBytes replaces "Tap to allow Photos" with
+     the real size via onDeviceInfo. */
+  var stPhotosTapPending = false;
+  function stPhotosRowTap(){
+    if (sharedStorage.photosAuthorized !== false) return;
+    stPhotosTapPending = true;
+    requestStorageBreakdown(true);
+  }
+  stRowEls.photos.el.addEventListener("click", stPhotosRowTap);
+  stRowEls.photos.el.addEventListener("keydown", function(ev){
+    if (ev.key === "Enter" || ev.key === " "){
+      ev.preventDefault(); stPhotosRowTap();
+    }
+  });
+  function stPhotosReturnRefresh(){
+    if (!stPhotosTapPending || document.hidden) return;
+    stPhotosTapPending = false;
+    requestDeviceInfo();
+    requestStorageBreakdown();
+  }
+  document.addEventListener("visibilitychange", stPhotosReturnRefresh);
+  window.addEventListener("pageshow", stPhotosReturnRefresh);
   function storageOnShow(){
     requestDeviceInfo(); /* re-read device + storage on every entry */
     requestStorageBreakdown(); /* fresh Apps/Photos/Harmful GB */

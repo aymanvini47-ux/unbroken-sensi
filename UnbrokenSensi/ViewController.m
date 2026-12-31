@@ -216,7 +216,7 @@
         @"appsBytes": @([self appsBytes]),
         @"filesBytes": @([self filesBytes]),
         @"photosBytes": @(self.photosBytes),
-        @"photosAuthorized": @([PHPhotoLibrary authorizationStatus]==PHAuthorizationStatusAuthorized||[PHPhotoLibrary authorizationStatus]==PHAuthorizationStatusLimited)
+        @"photosAuthorized": @([self photosAuthorized])
     };
 }
 
@@ -287,12 +287,29 @@
   unsigned long long derived=used>accounted?used-accounted:0;
   return total>derived?total:derived;
 }
+- (BOOL)photosAuthorized { PHAuthorizationStatus st; if(@available(iOS 14.0,*)) st=[PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite]; else st=[PHPhotoLibrary authorizationStatus]; return st==PHAuthorizationStatusAuthorized||st==PHAuthorizationStatusLimited; }
 - (void)requestStorageBreakdown {
-  void (^calc)(void)=^{ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{ unsigned long long total=0; PHFetchResult *r=[PHAsset fetchAssetsWithOptions:nil]; for(PHAsset *a in r){ for(PHAssetResource *res in [PHAssetResource assetResourcesForAsset:a]){ NSNumber *sz=[res valueForKey:@"fileSize"]; if(sz) total+=sz.unsignedLongLongValue; } } dispatch_async(dispatch_get_main_queue(),^{ self.photosBytes=total; [self pushFreshDeviceInfo]; }); }); };
-  PHAuthorizationStatus st=[PHPhotoLibrary authorizationStatus];
+  void (^calc)(void)=^{ dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0),^{
+    unsigned long long total=0;
+    PHFetchOptions *opt=[[PHFetchOptions alloc] init]; opt.includeAllBurstAssets=YES; opt.includeHiddenAssets=YES;
+    PHFetchResult *r=[PHAsset fetchAssetsWithOptions:opt];
+    for(PHAsset *a in r){ @autoreleasepool{ unsigned long long assetTotal=0;
+      for(PHAssetResource *res in [PHAssetResource assetResourcesForAsset:a]){ @try{ NSNumber *sz=[res valueForKey:@"fileSize"]; if(sz) assetTotal+=sz.unsignedLongLongValue; }@catch(NSException *e){} }
+      if(assetTotal==0){ if(a.mediaType==PHAssetMediaTypeVideo) assetTotal=(unsigned long long)(a.duration*2500000); else assetTotal=(unsigned long long)a.pixelWidth*a.pixelHeight/4; }
+      total+=assetTotal;
+    }}
+    dispatch_async(dispatch_get_main_queue(),^{ self.photosBytes=total; [self pushFreshDeviceInfo]; });
+  }); };
+  PHAuthorizationStatus st;
+  if(@available(iOS 14.0,*)) st=[PHPhotoLibrary authorizationStatusForAccessLevel:PHAccessLevelReadWrite]; else st=[PHPhotoLibrary authorizationStatus];
   if(st==PHAuthorizationStatusAuthorized||st==PHAuthorizationStatusLimited) calc();
-  else if(st==PHAuthorizationStatusNotDetermined && !self.breakdownRequested){ self.breakdownRequested=YES; [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus s){ if(s==PHAuthorizationStatusAuthorized||s==PHAuthorizationStatusLimited) calc(); }]; }
-  else [self pushFreshDeviceInfo];
+  else if(st==PHAuthorizationStatusNotDetermined){
+    if(@available(iOS 14.0,*)) [PHPhotoLibrary requestAuthorizationForAccessLevel:PHAccessLevelReadWrite handler:^(PHAuthorizationStatus s){ if(s==PHAuthorizationStatusAuthorized||s==PHAuthorizationStatusLimited) calc(); else dispatch_async(dispatch_get_main_queue(),^{ [self pushFreshDeviceInfo]; }); }];
+    else [PHPhotoLibrary requestAuthorization:^(PHAuthorizationStatus s){ if(s==PHAuthorizationStatusAuthorized||s==PHAuthorizationStatusLimited) calc(); else dispatch_async(dispatch_get_main_queue(),^{ [self pushFreshDeviceInfo]; }); }];
+  } else {
+    NSURL *u=[NSURL URLWithString:UIApplicationOpenSettingsURLString];
+    [[UIApplication sharedApplication] openURL:u options:@{} completionHandler:nil];
+  }
 }
 - (void)cleanStorage {
     unsigned long long before = [self appCacheBytes];
