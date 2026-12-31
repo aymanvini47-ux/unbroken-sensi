@@ -737,8 +737,49 @@
         [[UIColor colorWithRed:0.05 green:0.03 blue:0.10 alpha:1] setFill]; [pill fill];
         [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 4; [pill stroke];
 
+
+        // Yuta avatar (user's app icon), circular, on the left.
+        {
+            static UIImage *yutaAvatar = nil;
+            static dispatch_once_t onceToken;
+            dispatch_once(&onceToken, ^{
+                NSString *bundlePath = [NSBundle mainBundle].bundlePath;
+                NSArray<NSString *> *candidates = @[
+                    [bundlePath stringByAppendingPathComponent:@"www/assets/app-icon.jpg"],
+                    [bundlePath stringByAppendingPathComponent:@"AppIcon60x60@3x.png"],
+                    [bundlePath stringByAppendingPathComponent:@"AppIcon60x60@2x.png"],
+                    [bundlePath stringByAppendingPathComponent:@"AppIcon76x76@2x~ipad.png"]
+                ];
+                for (NSString *path in candidates) {
+                    yutaAvatar = [UIImage imageWithContentsOfFile:path];
+                    if (yutaAvatar) break;
+                }
+                if (!yutaAvatar) yutaAvatar = [UIImage imageNamed:@"AppIcon"];
+            });
+            CGFloat avatarSize = 72;
+            CGRect avatarRect = CGRectMake(18, (H-avatarSize)/2, avatarSize, avatarSize);
+            CGContextSaveGState(ctx);
+            UIBezierPath *avatarClip = [UIBezierPath bezierPathWithOvalInRect:avatarRect];
+            [avatarClip addClip];
+            if (yutaAvatar) {
+                // Local flip so the avatar is not upside down in the flipped bitmap context.
+                CGContextTranslateCTM(ctx, CGRectGetMidX(avatarRect), CGRectGetMidY(avatarRect));
+                CGContextScaleCTM(ctx, 1, -1);
+                [yutaAvatar drawInRect:CGRectMake(-avatarSize/2, -avatarSize/2, avatarSize, avatarSize)];
+            } else {
+                [[UIColor colorWithRed:0.45 green:0.2 blue:0.95 alpha:1] setFill];
+                [avatarClip fill];
+            }
+            CGContextRestoreGState(ctx);
+            [[UIColor colorWithRed:0.65 green:0.35 blue:1.0 alpha:1] setStroke];
+            avatarClip.lineWidth = 3; [avatarClip stroke];
+            // Small red status dot, like the approved design.
+            UIBezierPath *dot = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(18+avatarSize-14, (H-avatarSize)/2+4, 12, 12)];
+            [[UIColor colorWithRed:1 green:0.2 blue:0.3 alpha:1] setFill]; [dot fill];
+        }
+
         if (entries.count == 1) {
-            // FPS only pill: counter + label + mini bars, no logo, no delta
+            // FPS only pill: Yuta avatar + counter + label + mini bars, no delta
             NSArray *entry = entries.firstObject;
             CGFloat x = 118;
             NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:48],
@@ -760,8 +801,8 @@
                 [bar fill]; x += barW + gap;
             }
         } else {
-            // Compact 2x2 grid, no logo
-            CGFloat gridX = 28;
+            // Compact 2x2 grid beside Yuta avatar, no delta
+            CGFloat gridX = 108;
             CGFloat colW = (W - gridX - 20) / 2;
             CGFloat rowH = (H - 20) / 2;
             for (NSUInteger i = 0; i < entries.count; i++) {
