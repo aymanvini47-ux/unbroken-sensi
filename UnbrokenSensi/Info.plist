@@ -41,10 +41,6 @@
 		<string>freefire</string>
 		<string>freefiremax</string>
 	</array>
-	<key>CFBundleIcons</key>
-	<dict><key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>AppIcon60x60</string></array><key>CFBundleIconName</key><string>AppIcon</string>	<key>NSPhotoLibraryUsageDescription</key><string>unbroken sensi calculates your Photos storage size.</string>
-</dict>	<key>NSPhotoLibraryUsageDescription</key><string>unbroken sensi calculates your Photos storage size.</string>
-</dict>
 	<key>NSPhotoLibraryUsageDescription</key><string>unbroken sensi calculates your Photos storage size.</string>
 </dict>
 </plist>
