@@ -119,7 +119,7 @@ echo "ALIVE=$ALIVE after ${ELAPSED}s"
 [ "$ALIVE" != "1" ] && note_fail "app not alive after ${ELAPSED}s"
 
 echo "--- device log (KKP/HOST) ---"
-timeout 90 xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+xcrun simctl spawn "$UDID" log show --last 3m --style compact \
   --predicate 'eventMessage CONTAINS "[KKP]" OR eventMessage CONTAINS "[HOST]"' \
   > "$OUT/device-log.txt" 2>&1
 cat "$OUT/device-log.txt"

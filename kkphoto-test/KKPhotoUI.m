@@ -35,7 +35,8 @@ extern void NSLog(id format, ...);
 extern id NSClassFromString(id name);
 typedef void *dispatch_queue_t;
 typedef long dispatch_time_t;
-extern dispatch_queue_t dispatch_get_main_queue(void);
+extern char _dispatch_main_q;
+#define dispatch_get_main_queue() ((dispatch_queue_t)&_dispatch_main_q)
 extern dispatch_queue_t dispatch_get_global_queue(long priority, unsigned long flags);
 extern void dispatch_async(dispatch_queue_t q, void (^block)(void));
 extern dispatch_time_t dispatch_time(dispatch_time_t when, long long delta);
@@ -2016,7 +2017,7 @@ static void KKPInit(void) {
         @try {
             NSString *path = [[NSBundle mainBundle] bundlePath];
             if (path && [path hasSuffix:@".appex"]) return;
-            NSLog(@"[KKP] dylib v1.8 loaded (iOS 15-27)");
+            NSLog(@"[KKP] dylib v1.9 loaded (iOS 15-27)");
             [[NSNotificationCenter defaultCenter]
                 addObserverForName:@"UIApplicationDidBecomeActiveNotification"
                             object:nil queue:nil
