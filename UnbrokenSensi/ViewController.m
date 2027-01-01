@@ -642,7 +642,7 @@
         self.pipLayer.transform = CATransform3DIdentity;
         self.pipLayer.frame = b;
     }
-    if (self.pipCallVC) self.pipCallVC.preferredContentSize = CGSizeMake(140, 70);
+    if (self.pipCallVC) self.pipCallVC.preferredContentSize = CGSizeMake(100, 50);
 }
 
 - (void)applyPiPWindowSize {
@@ -650,7 +650,7 @@
     // documented video-call PiP size hint + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(140, 70); // landscape 2:1 preferred, stays landscape in Free Fire landscape (rotation lock)
+    CGSize small = CGSizeMake(100, 50); // landscape 2:1 preferred 100x50, stays landscape in Free Fire landscape (rotation lock)
     CGSize inlineSize = CGSizeMake(70, 35); // inline == outside: same size, no grow on exit
     if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
         self.pipView.frame = CGRectMake(8, 44, inlineSize.width, inlineSize.height);
@@ -778,7 +778,7 @@
     // requests a compact 70x35 rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(140, 70); // landscape, never portrait
+    self.pipCallVC.preferredContentSize = CGSizeMake(100, 50); // landscape, never portrait
     self.pipCallVC.view.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipCallVC.view.opaque = YES;
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
     self.pipContentView.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipContentView.opaque = YES;
@@ -802,7 +802,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 420, H = 210; // landscape 2:1 buffer matching 140x70 preferred; logical drawing 70x35
+    const int W = 420, H = 210; // landscape 2:1 buffer, preferred 100x50; logical drawing 70x35, visible pill 50% centred
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -864,8 +864,17 @@
         CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
         CGContextSetShouldAntialias(ctx, YES);
         CGContextSetAllowsAntialiasing(ctx, YES);
+        // Rest of PiP window: opaque dark surround (iOS enlarges window in
+        // Free Fire landscape, so visible pill is only 50% centred inside it)
+        [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill]; // same dark as pill corners, no gray box
+        UIRectFill(CGRectMake(0, 0, 70, 35));
+        // Scale all pill content to 50% around centre: pill/avatar/text
+        // shrink together proportionally, dark margin on every side.
+        CGContextTranslateCTM(ctx, 35, 17.5);
+        CGContextScaleCTM(ctx, 0.5, 0.5);
+        CGContextTranslateCTM(ctx, -35, -17.5);
         // Small square-ish rectangle: Yuta logo as moving translucent background
-        CGRect pillRect = CGRectMake(0, 0, 70, 35); // logical bounds: pill fills window edge-to-edge, centred content
+        CGRect pillRect = CGRectMake(0, 0, 70, 35); // logical pill, drawn at 50% centred in window
         CGFloat radius = pillRect.size.height / 2.0; // full pill
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
         [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill]; [pill fill]; UIRectFill(pillRect); // opaque background like reference, no transparency
