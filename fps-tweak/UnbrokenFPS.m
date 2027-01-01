@@ -11,9 +11,9 @@
 static NSString *const kPrefsPath1 = @"/var/mobile/Library/Preferences/com.unbroken.sensi.fps.plist";
 static NSString *const kPrefsPath2 = @"/var/jb/var/mobile/Library/Preferences/com.unbroken.sensi.fps.plist";
 
-static const CGFloat kPillWidth        = 68.0;
-static const CGFloat kPillHeightSingle = 20.0;
-static const CGFloat kPillHeightMulti  = 32.0;
+static const CGFloat kPillWidth        = 48.0;
+static const CGFloat kPillHeightSingle = 16.0;
+static const CGFloat kPillHeightMulti  = 24.0;
 
 @interface USLockedWindow : UIWindow
 @property (nonatomic, assign) CGSize lockedSize;
@@ -21,16 +21,6 @@ static const CGFloat kPillHeightMulti  = 32.0;
 @end
 
 @implementation USLockedWindow
-- (instancetype)initWithFrame:(CGRect)frame {
-    self = [super initWithFrame:frame];
-    if (self) {
-        self.translatesAutoresizingMaskIntoConstraints = YES;
-        self.autoresizingMask = UIViewAutoresizingNone;
-        self.clipsToBounds = YES;
-        self.windowLevel = UIWindowLevelAlert + 5000.0;
-    }
-    return self;
-}
 - (void)setFrame:(CGRect)frame {
     if (self.isLocking || CGSizeEqualToSize(self.lockedSize, CGSizeZero)) {
         [super setFrame:frame];
@@ -40,8 +30,6 @@ static const CGFloat kPillHeightMulti  = 32.0;
     CGFloat x = isnan(frame.origin.x) ? 12.0 : frame.origin.x;
     CGFloat y = isnan(frame.origin.y) ? 48.0 : frame.origin.y;
     [super setFrame:CGRectMake(x, y, self.lockedSize.width, self.lockedSize.height)];
-    self.layer.bounds = CGRectMake(0, 0, self.lockedSize.width, self.lockedSize.height);
-    self.layer.transform = CATransform3DIdentity;
     self.isLocking = NO;
 }
 - (void)setBounds:(CGRect)bounds {
@@ -50,25 +38,23 @@ static const CGFloat kPillHeightMulti  = 32.0;
         return;
     }
     [super setBounds:CGRectMake(0, 0, self.lockedSize.width, self.lockedSize.height)];
-    self.layer.bounds = CGRectMake(0, 0, self.lockedSize.width, self.lockedSize.height);
 }
 - (void)setTransform:(CGAffineTransform)transform {
     [super setTransform:CGAffineTransformIdentity];
-    self.layer.transform = CATransform3DIdentity;
 }
-- (void)setAutoresizingMask:(UIViewAutoresizing)autoresizingMask {
-    [super setAutoresizingMask:UIViewAutoresizingNone];
-}
-- (void)setWindowLevel:(UIWindowLevel)windowLevel {
-    [super setWindowLevel:UIWindowLevelAlert + 5000.0];
+- (void)setCenter:(CGPoint)center {
+    if (CGSizeEqualToSize(self.lockedSize, CGSizeZero)) {
+        [super setCenter:center];
+        return;
+    }
+    [super setCenter:center];
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
-    if (!CGSizeEqualToSize(self.lockedSize, CGSizeZero)) {
-        CGRect f = self.frame;
-        if (fabs(f.size.width - self.lockedSize.width) > 0.1 || fabs(f.size.height - self.lockedSize.height) > 0.1) {
-            [self setFrame:CGRectMake(f.origin.x, f.origin.y, self.lockedSize.width, self.lockedSize.height)];
-        }
+    if (!CGSizeEqualToSize(self.lockedSize, CGSizeZero) &&
+        (fabs(self.bounds.size.width - self.lockedSize.width) > 0.5 ||
+         fabs(self.bounds.size.height - self.lockedSize.height) > 0.5)) {
+        [super setBounds:CGRectMake(0, 0, self.lockedSize.width, self.lockedSize.height)];
     }
 }
 @end
@@ -127,14 +113,14 @@ static void USPrefsChanged(CFNotificationCenterRef, void *, CFStringRef, const v
     self.pill.layer.cornerRadius = h / 2.0;
 
     self.subLabel.hidden = !multi;
-    self.mainLabel.frame = multi ? CGRectMake(0, 2, kPillWidth, 14) : CGRectMake(0, 0, kPillWidth, h);
-    self.subLabel.frame  = CGRectMake(0, 16, kPillWidth, 13);
+    self.mainLabel.frame = multi ? CGRectMake(0, 1, kPillWidth, 11) : CGRectMake(0, 0, kPillWidth, h);
+    self.subLabel.frame  = CGRectMake(0, 12, kPillWidth, 10);
 }
 - (void)start {
     if (self.window) return;
     [self reloadPrefs];
 
-    CGRect frame = CGRectMake(12, 48, kPillWidth, kPillHeightSingle);
+    CGRect frame = CGRectMake(8, 44, kPillWidth, kPillHeightSingle);
     USLockedWindow *w = nil;
     if (@available(iOS 13.0, *)) {
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
@@ -160,10 +146,10 @@ static void USPrefsChanged(CFNotificationCenterRef, void *, CFStringRef, const v
     self.window = w;
 
     UIView *pill = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kPillWidth, kPillHeightSingle)];
-    pill.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.22];
+    pill.backgroundColor = [[UIColor blackColor] colorWithAlphaComponent:0.12];
     pill.layer.cornerRadius = kPillHeightSingle / 2.0;
-    pill.layer.borderWidth = 0.5;
-    pill.layer.borderColor = [[UIColor whiteColor] colorWithAlphaComponent:0.18].CGColor;
+    pill.layer.borderWidth = 0.35;
+    pill.layer.borderColor = [[UIColor whiteColor] colorWithAlphaComponent:0.10].CGColor;
     pill.clipsToBounds = YES;
     pill.autoresizingMask = UIViewAutoresizingNone;
     self.pill = pill;
@@ -179,7 +165,7 @@ static void USPrefsChanged(CFNotificationCenterRef, void *, CFStringRef, const v
     self.mainLabel = main;
     [pill addSubview:main];
 
-    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(0, 16, kPillWidth, 13)];
+    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(0, 12, kPillWidth, 10)];
     sub.textAlignment = NSTextAlignmentCenter;
     sub.font = [UIFont monospacedDigitSystemFontOfSize:7.5 weight:UIFontWeightMedium];
     sub.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.80];
@@ -218,8 +204,8 @@ static void USPrefsChanged(CFNotificationCenterRef c, void *o, CFStringRef n,
     f.origin.x += t.x;
     f.origin.y += t.y;
     CGRect screen = [UIScreen mainScreen].bounds;
-    f.origin.x = MAX(4.0, MIN(f.origin.x, screen.size.width - self.window.lockedSize.width - 4.0));
-    f.origin.y = MAX(4.0, MIN(f.origin.y, screen.size.height - self.window.lockedSize.height - 4.0));
+    f.origin.x = MAX(2.0, MIN(f.origin.x, screen.size.width - self.window.lockedSize.width - 2.0));
+    f.origin.y = MAX(2.0, MIN(f.origin.y, screen.size.height - self.window.lockedSize.height - 2.0));
     self.window.frame = f;
     [g setTranslation:CGPointZero inView:nil];
 }

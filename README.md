@@ -39,3 +39,8 @@ Then run **Actions → Build unsigned IPA → Run workflow** and download the
 
 The result is an **unsigned** `.ipa`. It will not install until it is signed
 with your own Apple ID — see `README-SIGNING.md` (Moroccan Darija).
+
+
+## FPS overlay sizing update (v3)
+
+The SpringBoard FPS overlay is now a compact 48 pt wide pill (16 pt high for FPS-only, 24 pt when CPU/RAM/temperature details are enabled). Its background and border are more transparent, and the window keeps fixed bounds and an identity transform to avoid system-driven resizing during app transitions. Rebuild and install the updated tweak package to apply the change.

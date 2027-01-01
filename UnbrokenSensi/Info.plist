@@ -40,7 +40,6 @@
 	<array>
 		<string>freefire</string>
 		<string>freefiremax</string>
-		<string>freefireth</string>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key><string>unbroken sensi calculates your Photos storage size.</string>
 	<key>UIBackgroundModes</key>
