@@ -1,0 +1,13 @@
+Unbroken Sensi V5 - PiP size correction
+=======================================
+The actual FPS overlay is rendered by the app's AVPictureInPicture video-call
+implementation in UnbrokenSensi/ViewController.m. The previous tweak-only
+change did not alter this IPA overlay.
+
+This update changes all PiP requested/container sizes from 180x90 points to
+120x60 points in the app source, including setup, re-application, and stop
+callbacks. The existing 2:1 rendered frame and Yuta/FPS artwork are retained
+and uniformly scaled by the PiP display into the smaller requested window.
+
+Build the IPA using the repository's "Build unsigned IPA" GitHub Actions
+workflow. iOS may enforce its own PiP minimum size, so verify on-device.
