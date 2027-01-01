@@ -624,8 +624,8 @@
     // documented video-call PiP size hint + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(240, 120); // outside PiP size hint kept
-    CGSize inlineSize = CGSizeMake(120, 60); // very very small inline, fixes huge FPS glitch inside app
+    CGSize small = CGSizeMake(200, 100); // preferred PiP size
+    CGSize inlineSize = CGSizeMake(100, 50); // very very small inline
     if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
         self.pipView.frame = CGRectMake(8, 44, inlineSize.width, inlineSize.height);
         self.pipLayer.frame = self.pipView.bounds;
@@ -697,18 +697,18 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 120, 60); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 100, 50); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 120, 60)];
-    self.pipView.backgroundColor = [UIColor clearColor]; self.pipView.opaque = NO;
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 100, 50)];
+    self.pipView.backgroundColor = [UIColor blackColor]; self.pipView.opaque = YES; // opaque black corners matching pill
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
-    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
-    self.pipLayer.cornerRadius = 30;
-    self.pipLayer.masksToBounds = NO;
+    self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
+    self.pipLayer.cornerRadius = 25;
+    self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
-    self.pipLayer.opaque = NO; // transparent pill background alpha 0.55
-    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
+    self.pipLayer.opaque = YES; // opaque black corners, pill alpha 0.7 inside buffer
+    self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
     CMTimebaseRef tb = NULL;
     CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
     if (tb) {
@@ -724,10 +724,10 @@
     // requests a compact 120x60 rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(240, 120);
-    self.pipCallVC.view.backgroundColor = [UIColor clearColor]; self.pipCallVC.view.opaque = NO;
+    self.pipCallVC.preferredContentSize = CGSizeMake(200, 100);
+    self.pipCallVC.view.backgroundColor = [UIColor blackColor]; self.pipCallVC.view.opaque = YES;
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
-    self.pipContentView.backgroundColor = [UIColor clearColor]; self.pipContentView.opaque = NO;
+    self.pipContentView.backgroundColor = [UIColor blackColor]; self.pipContentView.opaque = YES;
     self.pipContentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.pipCallVC.view addSubview:self.pipContentView];
     self.pipContentView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -748,7 +748,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 240, H = 120; // buffer 240x120, very very small pill
+    const int W = 200, H = 100; // buffer same as preferred 200x100
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -766,7 +766,7 @@
                                              kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     if (ctx) {
         memset(base, 0, bytesPerRow * H);
-        // transparent background: leave buffer cleared (alpha 0) outside pill
+        // opaque black corners matching pill (filled below after flip)
         double fps = [metrics[@"fps"] doubleValue]; // live device FPS from CADisplayLink
         double cpu = [metrics[@"cpuPercent"] doubleValue];
         double ram = [metrics[@"ramPercent"] doubleValue];
@@ -811,7 +811,8 @@
         CGRect pillRect = CGRectMake(0, 0, W, H); // layout from bounds: pill fills window edge-to-edge
         CGFloat radius = pillRect.size.height / 2.0; // full pill
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
-        [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.55] setFill]; [pill fill]; // transparent pill background alpha 0.55
+        [[UIColor blackColor] setFill]; UIRectFill(pillRect); // opaque black corners
+        [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.7] setFill]; [pill fill]; // transparent pill alpha 0.7
         static UIImage *yutaImg = nil;
         static dispatch_once_t yutaOnce;
         dispatch_once(&yutaOnce, ^{
@@ -1002,14 +1003,14 @@
             CGFloat osc = (CGFloat)(sin(phase * 1.6) * 3.0); // Yuta oscillates left/right
             CGFloat imgW = pillRect.size.width * 1.12, imgH = imgW; // aspect-fill whole rectangle
             [yutaImg drawInRect:CGRectMake(pillRect.origin.x + (pillRect.size.width - imgW) / 2 + osc, pillRect.origin.y + (pillRect.size.height - imgH) / 2, imgW, imgH)
-                      blendMode:kCGBlendModeNormal alpha:0.55];
+                      blendMode:kCGBlendModeNormal alpha:0.7];
             [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.20] setFill];
             UIRectFill(pillRect);
             CGContextRestoreGState(ctx);
         }
         [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 2.5; [pill stroke];
         // Yuta circle avatar left (like reference), no signal bars / no other logo
-        CGFloat avatarD = (entries.count == 1) ? 75 : 55;
+        CGFloat avatarD = (entries.count == 1) ? 62 : 46;
         CGRect avatarRect = CGRectMake(pillRect.origin.x + 7, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
         if (yutaImg) {
             CGContextSaveGState(ctx);
@@ -1029,30 +1030,30 @@
         if (entries.count == 1) {
             // Only FPS counter over moving Yuta background: no bars, no delta
             NSArray *entry = entries.firstObject;
-            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:38],
+            NSDictionary *numAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:32],
                                        NSForegroundColorAttributeName: entry[2], NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-2};
-            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:20],
+            NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:17],
                                          NSForegroundColorAttributeName: white};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
             CGFloat totalW = numSize.width + 7 + labelSize.width;
-            CGFloat startX = pillRect.origin.x + 95 + (pillRect.size.width - 95 - totalW) / 2; // centre right of avatar
+            CGFloat startX = pillRect.origin.x + 80 + (pillRect.size.width - 80 - totalW) / 2; // centre right of avatar
             [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, pillRect.origin.y+(pillRect.size.height-numSize.height)/2) withAttributes:numAttrs];
             [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+7, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+2) withAttributes:labelAttrs];
         } else {
             // Compact 2x2 grid over Yuta background
-            CGFloat gridX = pillRect.origin.x + 75;
-            CGFloat colW = (pillRect.size.width - 82) / 2;
-            CGFloat rowH = 42;
+            CGFloat gridX = pillRect.origin.x + 62;
+            CGFloat colW = (pillRect.size.width - 68) / 2;
+            CGFloat rowH = 35;
             for (NSUInteger i = 0; i < entries.count; i++) {
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
                 CGFloat cy = pillRect.origin.y + 5 + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:13],
+                NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:11],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
                 [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 6) withAttributes:labelAttrs];
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:19],
+                NSDictionary *valAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:16],
                                            NSForegroundColorAttributeName: entry[2]};
                 NSString *valText = entry[0];
                 [valText drawAtPoint:CGPointMake(cx + labelSize.width + 4, cy + 2) withAttributes:valAttrs];
@@ -1081,6 +1082,7 @@
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
 }
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
+    self.pipView.hidden = YES; // hide inline view: no ghost double UI
     [self applyPiPControlsStyle];
     if (self.pipContentView) { [self.pipCallVC.view layoutIfNeeded]; [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
@@ -1095,7 +1097,7 @@
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
     [self applyPiPWindowSize]; // same 120x60 window back inline, pill 93x40 inside
-    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 120, 60); }
+    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 100, 50); }
     // Move the live layer back inline, same small rectangle size.
     if (self.pipView && self.pipLayer.superlayer != self.pipView.layer) {
         [self.pipLayer removeFromSuperlayer];
