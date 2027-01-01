@@ -597,8 +597,7 @@
     [self.silentPlayer play];
 }
 - (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame {
-    (void)openGame;
-    self.pipShouldOpenGame = NO; // square only: user enters Free Fire manually
+    self.pipShouldOpenGame = YES; // ACTIVE opens installed Free Fire after PiP starts
     self.pendingGameVariant = variant ?: @"";
     self.pipOpenedGame = NO;
     [self startFPSMetrics];
@@ -624,8 +623,8 @@
     // documented video-call PiP size hint + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(120, 60); // smallest preferred PiP size, fixed
-    CGSize inlineSize = CGSizeMake(120, 60); // inline == outside: same size, no grow on exit
+    CGSize small = CGSizeMake(100, 50); // smallest preferred PiP size, fixed
+    CGSize inlineSize = CGSizeMake(100, 50); // inline == outside: same size, no grow on exit
     if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
         self.pipView.frame = CGRectMake(8, 44, inlineSize.width, inlineSize.height);
         self.pipLayer.frame = self.pipView.bounds;
@@ -718,18 +717,18 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 120, 60); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 100, 50); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 120, 60)];
-    self.pipView.backgroundColor = [UIColor blackColor]; self.pipView.opaque = YES; self.pipView.userInteractionEnabled = NO; // fixed position, cannot move // opaque black corners matching pill
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 100, 50)];
+    self.pipView.backgroundColor = [UIColor clearColor]; self.pipView.opaque = NO; self.pipView.userInteractionEnabled = NO; // fixed position, cannot move // opaque black corners matching pill
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
-    self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
+    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
     self.pipLayer.cornerRadius = 40;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
-    self.pipLayer.opaque = YES; // opaque black corners, pill alpha 0.7 inside buffer
-    self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
+    self.pipLayer.opaque = NO; // transparent background alpha 0.55
+    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
     CMTimebaseRef tb = NULL;
     CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
     if (tb) {
@@ -742,13 +741,13 @@
     [self.view addSubview:self.pipView];
     [self.view bringSubviewToFront:self.pipView];
     // Video-call PiP content source (iOS 15+): the documented size hint
-    // requests a compact 120x60 rectangle instead of the tall playback window,
+    // requests a compact 100x50 rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(120, 60);
-    self.pipCallVC.view.backgroundColor = [UIColor blackColor]; self.pipCallVC.view.opaque = YES;
+    self.pipCallVC.preferredContentSize = CGSizeMake(100, 50);
+    self.pipCallVC.view.backgroundColor = [UIColor clearColor]; self.pipCallVC.view.opaque = NO;
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
-    self.pipContentView.backgroundColor = [UIColor blackColor]; self.pipContentView.opaque = YES;
+    self.pipContentView.backgroundColor = [UIColor clearColor]; self.pipContentView.opaque = NO;
     self.pipContentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.pipCallVC.view addSubview:self.pipContentView];
     self.pipContentView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -769,7 +768,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 120, H = 60; // buffer same as preferred/inline 120x60
+    const int W = 100, H = 50; // buffer same as preferred/inline 100x50
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -832,8 +831,7 @@
         CGRect pillRect = CGRectMake(0, 0, W, H); // layout from bounds: pill fills window edge-to-edge
         CGFloat radius = pillRect.size.height / 2.0; // full pill
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
-        [[UIColor blackColor] setFill]; UIRectFill(pillRect); // opaque black corners
-        [[UIColor blackColor] setFill]; [pill fill]; // opaque fill, no gray/transparent margins
+        [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.55] setFill]; [pill fill]; // transparent background alpha 0.55
         static UIImage *yutaImg = nil;
         static dispatch_once_t yutaOnce;
         dispatch_once(&yutaOnce, ^{
@@ -1024,7 +1022,7 @@
             CGFloat osc = (CGFloat)(sin(phase * 1.6) * 3.0); // Yuta oscillates left/right
             CGFloat imgW = pillRect.size.width * 1.12, imgH = imgW; // aspect-fill whole rectangle
             [yutaImg drawInRect:CGRectMake(pillRect.origin.x + (pillRect.size.width - imgW) / 2 + osc, pillRect.origin.y + (pillRect.size.height - imgH) / 2, imgW, imgH)
-                      blendMode:kCGBlendModeNormal alpha:0.7];
+                      blendMode:kCGBlendModeNormal alpha:0.55];
             [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.20] setFill];
             UIRectFill(pillRect);
             CGContextRestoreGState(ctx);
@@ -1107,7 +1105,7 @@
     [self applyPiPControlsStyle];
     if (self.pipContentView) { [self.pipCallVC.view layoutIfNeeded]; [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-    // stay: user goes home then enters Free Fire manually
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.8 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
 }
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)controller
@@ -1117,8 +1115,8 @@
 }
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
-    [self applyPiPWindowSize]; // same 120x60 window back inline, pill 93x40 inside
-    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 120, 60); }
+    [self applyPiPWindowSize]; // same 100x50 window back inline, pill 93x40 inside
+    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 100, 50); }
     // Move the live layer back inline, same small rectangle size.
     if (self.pipView && self.pipLayer.superlayer != self.pipView.layer) {
         [self.pipLayer removeFromSuperlayer];
@@ -1140,7 +1138,7 @@
 }
 - (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)c { return NO; }
 - (void)pictureInPictureController:(AVPictureInPictureController *)c didTransitionToRenderSize:(CGSize)s {
-    [self applyPiPControlsStyle]; // reapply 120x60 window / 93x40 pill on every size transition
+    [self applyPiPControlsStyle]; // reapply 100x50 window / 93x40 pill on every size transition
     if (self.pipContentView) { [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
 }
 - (void)pictureInPictureController:(AVPictureInPictureController *)c skipByInterval:(CMTime)i completion:(void (^)(void))done { if (done) done(); }
