@@ -1070,7 +1070,7 @@
         [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 1.5; [pill stroke];
         // Yuta circle avatar left (like reference), no signal bars / no other logo
         CGFloat avatarD = (entries.count == 1) ? 26 : 18;
-        CGRect avatarRect = CGRectMake(pillRect.origin.x + 40, // content centred in wide flat pill pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
+        CGRect avatarRect = CGRectMake(pillRect.origin.x + 40, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD); // content centred in wide flat pill
         if (yutaImg) {
             CGContextSaveGState(ctx);
             [[UIBezierPath bezierPathWithOvalInRect:avatarRect] addClip];
@@ -1096,7 +1096,7 @@
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
             CGFloat totalW = numSize.width + 2 + labelSize.width; // FPS label close to number
-            CGFloat availX = pillRect.origin.x + 68; CGFloat availW = pillRect.size.width - 68 - 38; // centred group CGFloat startX = availX + MAX(0, (availW - totalW) / 2); if (startX + totalW > pillRect.origin.x + pillRect.size.width - 2) startX = pillRect.origin.x + pillRect.size.width - 2 - totalW; // centred, FPS fully visible
+            CGFloat availX = pillRect.origin.x + 68; CGFloat availW = pillRect.size.width - 68 - 38; CGFloat startX = availX + MAX(0, (availW - totalW) / 2); if (startX + totalW > pillRect.origin.x + pillRect.size.width - 2) startX = pillRect.origin.x + pillRect.size.width - 2 - totalW; // centred, FPS fully visible
             [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, pillRect.origin.y+(pillRect.size.height-numSize.height)/2) withAttributes:numAttrs];
             [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+2, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+2) withAttributes:labelAttrs];
         } else {
