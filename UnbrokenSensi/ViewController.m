@@ -624,7 +624,7 @@
     // (preferredContentSize) + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(110, 48);
+    CGSize small = CGSizeMake(176, 76); // match actual iOS PiP minimum (~180 wide): inline == outside, no resize on exit
     if (self.pipCallVC) {
         self.pipCallVC.preferredContentSize = small;
         self.pipContentView.frame = self.pipCallVC.view.bounds;
@@ -692,9 +692,9 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 110, 48); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 176, 76); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 110, 48)];
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 176, 76)];
     self.pipView.backgroundColor = [UIColor clearColor];
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
@@ -716,11 +716,11 @@
     [self.view addSubview:self.pipView];
     [self.view bringSubviewToFront:self.pipView];
     // Video-call PiP content source (iOS 15+): the ONLY PiP route with a
-    // documented size hint. preferredContentSize 110x48 asks the system
+    // documented size hint. preferredContentSize 176x76 (actual PiP size) asks the system
     // for a very small rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(110, 48);
+    self.pipCallVC.preferredContentSize = CGSizeMake(176, 76);
     self.pipCallVC.view.backgroundColor = [UIColor blackColor];
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
     self.pipContentView.backgroundColor = [UIColor blackColor];
@@ -744,7 +744,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 220, H = 96; // same 110:48 aspect
+    const int W = 352, H = 152; // same 176:76 aspect
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -804,7 +804,7 @@
         CGContextTranslateCTM(ctx, 0, H);
         CGContextScaleCTM(ctx, 1, -1);
         // Small square-ish rectangle: Yuta logo as moving translucent background
-        CGFloat radius = 20;
+        CGFloat radius = 32;
         CGRect pillRect = CGRectMake(0,0,W,H); // fills entire window: no black margins
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
         [[UIColor blackColor] setFill]; [pill fill]; // pill background black, Yuta moves over it
@@ -1003,15 +1003,15 @@
             UIRectFill(pillRect);
             CGContextRestoreGState(ctx);
         }
-        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 4; [pill stroke];
+        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 6; [pill stroke];
 
 
         if (entries.count == 1) {
             // Only FPS counter over moving Yuta background: no bars, no delta
             NSArray *entry = entries.firstObject;
-            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:34],
+            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:54],
                                        NSForegroundColorAttributeName: entry[2], NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-4};
-            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:18],
+            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:29],
                                          NSForegroundColorAttributeName: white};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
@@ -1023,16 +1023,16 @@
             // Compact 2x2 grid over Yuta background
             CGFloat gridX = pillRect.origin.x + 14;
             CGFloat colW = (pillRect.size.width - 28) / 2;
-            CGFloat rowH = 30;
+            CGFloat rowH = 48;
             for (NSUInteger i = 0; i < entries.count; i++) {
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
                 CGFloat cy = pillRect.origin.y + 10 + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:13],
+                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:21],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
                 [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 12) withAttributes:labelAttrs];
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:19],
+                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:30],
                                            NSForegroundColorAttributeName: entry[2]};
                 NSString *valText = entry[0];
                 [valText drawAtPoint:CGPointMake(cx + labelSize.width + 8, cy + 4) withAttributes:valAttrs];
