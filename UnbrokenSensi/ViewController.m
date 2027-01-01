@@ -802,7 +802,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 420, H = 210; // landscape 2:1 buffer, preferred 100x50; logical drawing 70x35, visible pill 50% centred
+    const int W = 420, H = 210; // landscape 2:1 buffer, preferred 100x50; logical drawing 70x35, pill fills window, no dark surround
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -864,17 +864,11 @@
         CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
         CGContextSetShouldAntialias(ctx, YES);
         CGContextSetAllowsAntialiasing(ctx, YES);
-        // Rest of PiP window: opaque dark surround (iOS enlarges window in
-        // Free Fire landscape, so visible pill is only 50% centred inside it)
-        [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill]; // same dark as pill corners, no gray box
+        // Pill fills the whole PiP window edge-to-edge: NO big dark
+        // background surround around it (that surround made it look huge).
+        [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill];
         UIRectFill(CGRectMake(0, 0, 70, 35));
-        // Scale all pill content to 50% around centre: pill/avatar/text
-        // shrink together proportionally, dark margin on every side.
-        CGContextTranslateCTM(ctx, 35, 17.5);
-        CGContextScaleCTM(ctx, 0.5, 0.5);
-        CGContextTranslateCTM(ctx, -35, -17.5);
-        // Small square-ish rectangle: Yuta logo as moving translucent background
-        CGRect pillRect = CGRectMake(0, 0, 70, 35); // logical pill, drawn at 50% centred in window
+        CGRect pillRect = CGRectMake(0.75, 0.75, 68.5, 33.5); // fills window, inset only for stroke
         CGFloat radius = pillRect.size.height / 2.0; // full pill
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
         [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill]; [pill fill]; UIRectFill(pillRect); // opaque background like reference, no transparency
@@ -1075,7 +1069,7 @@
         }
         [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 1.5; [pill stroke];
         // Yuta circle avatar left (like reference), no signal bars / no other logo
-        CGFloat avatarD = (entries.count == 1) ? 26 : 20;
+        CGFloat avatarD = (entries.count == 1) ? 26 : 18;
         CGRect avatarRect = CGRectMake(pillRect.origin.x + 5, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
         if (yutaImg) {
             CGContextSaveGState(ctx);
@@ -1106,22 +1100,32 @@
             [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, pillRect.origin.y+(pillRect.size.height-numSize.height)/2) withAttributes:numAttrs];
             [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+2, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+2) withAttributes:labelAttrs];
         } else {
-            // Compact 2x2 grid over Yuta background
-            CGFloat gridX = pillRect.origin.x + 27;
-            CGFloat colW = (pillRect.size.width - 30) / 2;
-            CGFloat rowH = 14;
+            // Compact 2x2 grid: label stacked OVER value in each cell.
+            // (Old side-by-side label+value overflowed its 20pt column
+            // into the next cell -> FPS/CPU/RAM/TEMP overlap glitch.)
+            CGFloat gridX = pillRect.origin.x + 24;
+            CGFloat gridW = pillRect.origin.x + pillRect.size.width - 2 - gridX;
+            CGFloat colW = gridW / 2.0;
+            NSUInteger rows = (entries.count + 1) / 2;
+            CGFloat rowH = pillRect.size.height / MAX(1, (CGFloat)rows);
             for (NSUInteger i = 0; i < entries.count; i++) {
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
-                CGFloat cy = pillRect.origin.y + 2.5 + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:6],
+                CGFloat cy = pillRect.origin.y + (i / 2) * rowH;
+                NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:5],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
-                [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 6) withAttributes:labelAttrs];
+                NSDictionary *valAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:7.5],
+                                           NSForegroundColorAttributeName: entry[2],
+                                           NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-2};
+                // Centre each line inside its own cell, clamped to cell width
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                NSDictionary *valAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:8.5],
-                                           NSForegroundColorAttributeName: entry[2]};
-                NSString *valText = entry[0];
-                [valText drawAtPoint:CGPointMake(cx + labelSize.width + 4, cy + 2) withAttributes:valAttrs];
+                CGSize valSize = [(NSString *)entry[0] sizeWithAttributes:valAttrs];
+                CGFloat lx = cx + MAX(0, (colW - labelSize.width) / 2);
+                CGFloat vx = cx + MAX(0, (colW - valSize.width) / 2);
+                CGFloat blockH = labelSize.height + valSize.height - 2;
+                CGFloat topY = cy + MAX(0, (rowH - blockH) / 2);
+                [(NSString *)entry[1] drawAtPoint:CGPointMake(lx, topY) withAttributes:labelAttrs];
+                [(NSString *)entry[0] drawAtPoint:CGPointMake(vx, topY + labelSize.height - 2) withAttributes:valAttrs];
             }
         }
         UIGraphicsPopContext();
