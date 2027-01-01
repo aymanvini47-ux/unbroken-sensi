@@ -2819,7 +2819,7 @@
                id || "iPhone";
     var specs = SPECS[name] ? SPECS[name].slice() : null;
     /* Native values, when sent, win over the built-in table. */
-    var hz = pickField(d, ["refreshRate","hz","displayHz"]);
+    var hz = pickField(d, ["refreshRate","hz","displayHz"]); if (hz != null && isFinite(parseFloat(hz))) hz = Math.min(144, parseFloat(hz)); // FPS/Hz display cap max 144 everywhere
     var ram = pickField(d, ["ram","ramGB","memoryGB"]);
     var batt = pickField(d, ["batteryCapacity","batteryMah","battery"]);
     var nativeSpecs = [
@@ -4914,10 +4914,10 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
   }
   function fpsDetectCap(){
     if (fpsNative && fpsNative.refreshRate > 0)
-      return Math.round(fpsNative.refreshRate);
+      return Math.min(144, Math.round(fpsNative.refreshRate)); // FPS cap max 144 everywhere
     if (lastDevice && lastDevice.specs && lastDevice.specs[2]){
       var hz = parseInt(lastDevice.specs[2], 10);
-      if (hz >= 30) return hz;
+      if (hz >= 30) return Math.min(144, hz); // FPS cap max 144
     }
     var peak = Math.max(fpsShown, fpsWeb);
     return peak > 100 ? 120 : peak > 70 ? 90 : 60;
@@ -4955,7 +4955,7 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
   function fpsRender(){
     fpsCap = fpsDetectCap();
     var nativeFresh = fpsNative && (Date.now() - fpsNativeAt < 3000);
-    var fps = nativeFresh && fpsNative.fps > 0 ? fpsNative.fps : fpsWeb;
+    var fps = Math.min(144, nativeFresh && fpsNative.fps > 0 ? fpsNative.fps : fpsWeb); // cap displayed FPS at 144
     fpsShown = fps;
     var fpsRound = fps > 0 ? Math.round(fps) : 0;
     fpsSetVal("fpsVal", fps > 0 ? String(fpsRound) : "—", fps > 0 ? "FPS" : "");
@@ -5003,7 +5003,7 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
                 fpsHistory.length;
       $("fpsMin").textContent = Math.round(mn);
       $("fpsAvg").textContent = Math.round(avg);
-      $("fpsMax").textContent = Math.round(mx);
+      $("fpsMax").textContent = Math.min(144, Math.round(mx)); // cap max 144
     }
   }
   function fpsDrawGraph(){
@@ -5021,7 +5021,7 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
     ctx.clearRect(0, 0, w, h);
     var padL = 30, padR = 6, padT = 8, padB = 6;
     var gw = w - padL - padR, gh = h - padT - padB;
-    var cap = Math.max(30, fpsCap);
+    var cap = Math.min(144, Math.max(30, fpsCap)); // graph cap max 144
     ctx.font = "700 10px Rajdhani, sans-serif";
     ctx.textAlign = "right"; ctx.textBaseline = "middle";
     [cap, cap / 2, 0].forEach(function(v){
@@ -5098,7 +5098,7 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
       var dt = now - fpsLastFrame;
       if (dt > 0 && dt < 250)
         fpsFrameMs += (dt - fpsFrameMs) * 0.08;
-      fpsWeb = 1000 / fpsFrameMs;
+      fpsWeb = Math.min(144, 1000 / fpsFrameMs); // cap displayed FPS at 144
     }
     fpsLastFrame = now;
     fpsRaf = requestAnimationFrame(fpsFrame);
@@ -5113,6 +5113,9 @@ if (!updateSharedStorage(total, used, free, cache, breakdown)){
   }
   window.onFPSMetrics = function(m){
     if (!m || typeof m !== "object") return;
+    if (typeof m.fps === "number") m.fps = Math.min(144, m.fps); // cap max 144 everywhere
+    if (typeof m.maxFps === "number") m.maxFps = Math.min(144, m.maxFps);
+    if (typeof m.refreshRate === "number") m.refreshRate = Math.min(144, m.refreshRate);
     fpsNative = m;
     fpsNativeAt = Date.now();
     if (fpsRunning) fpsRender();

@@ -469,7 +469,7 @@
     if (!self.fpsDisplayLink) {
         self.fpsDisplayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(fpsTick:)];
         if (@available(iOS 15.0, *)) {
-            float maxFps = (float)[UIScreen mainScreen].maximumFramesPerSecond;
+            float maxFps = MIN(144.0f, (float)[UIScreen mainScreen].maximumFramesPerSecond); // FPS display cap: max 144 everywhere
             self.fpsDisplayLink.preferredFrameRateRange = CAFrameRateRangeMake(30, maxFps, maxFps);
         }
         [self.fpsDisplayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
@@ -486,7 +486,7 @@
     self.fpsFrameCount++;
     CFTimeInterval elapsed = link.timestamp - self.fpsLastTime;
     if (elapsed >= 0.5) {
-        self.currentFPS = self.fpsFrameCount / elapsed;
+        self.currentFPS = MIN(144.0, self.fpsFrameCount / elapsed); // cap displayed FPS at 144
         self.fpsFrameCount = 0;
         self.fpsLastTime = link.timestamp;
     }
@@ -529,11 +529,12 @@
     NSArray *labels = @[@"Nominal", @"Fair", @"Serious", @"Critical"];
     NSArray *temps = @[@32, @38, @42, @46];
     NSInteger idx = MIN(MAX((NSInteger)thermal, 0), 3);
-    double fps = self.currentFPS > 0 ? self.currentFPS : [UIScreen mainScreen].maximumFramesPerSecond;
+    double fps = MIN(144.0, self.currentFPS > 0 ? self.currentFPS : [UIScreen mainScreen].maximumFramesPerSecond); // cap displayed FPS at 144
+    NSInteger cappedRefreshRate = MIN(144, [UIScreen mainScreen].maximumFramesPerSecond); // cap max/refresh display at 144
     return @{
         @"fps": @(round(fps)),
-        @"maxFps": @([UIScreen mainScreen].maximumFramesPerSecond),
-        @"refreshRate": @([UIScreen mainScreen].maximumFramesPerSecond),
+        @"maxFps": @(cappedRefreshRate),
+        @"refreshRate": @(cappedRefreshRate),
         @"cpuPercent": @([self cpuUsagePercent]),
         @"ramUsedBytes": @(usedRam),
         @"ramTotalBytes": @(totalRam),
@@ -797,7 +798,7 @@
     if (ctx) {
         memset(base, 0, bytesPerRow * H);
         // opaque black corners matching pill (filled below after flip)
-        double fps = [metrics[@"fps"] doubleValue]; // live device FPS from CADisplayLink
+        double fps = MIN(144.0, [metrics[@"fps"] doubleValue]); // live device FPS, capped at 144 for display
         double cpu = [metrics[@"cpuPercent"] doubleValue];
         double ram = [metrics[@"ramPercent"] doubleValue];
         double temp = [metrics[@"temperatureEstimateC"] doubleValue];
@@ -811,7 +812,7 @@
         NSMutableArray<NSArray *> *entries = [NSMutableArray array];
         for (NSString *key in selection) {
             if ([key isEqualToString:@"fps"]) {
-                double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
+                double cap = MIN(144.0, [metrics[@"maxFps"] doubleValue]); if (cap < 30) cap = 60; // cap max 144
                 UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
                 [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
             } else if ([key isEqualToString:@"cpu"]) {
@@ -826,7 +827,7 @@
             }
         }
         if (entries.count == 0) {
-            double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
+            double cap = MIN(144.0, [metrics[@"maxFps"] doubleValue]); if (cap < 30) cap = 60; // cap max 144
             UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
             [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
         }
