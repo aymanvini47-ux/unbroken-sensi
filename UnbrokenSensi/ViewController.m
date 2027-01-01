@@ -624,8 +624,8 @@
     // documented video-call PiP size hint + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(200, 100); // preferred PiP size
-    CGSize inlineSize = CGSizeMake(100, 50); // very very small inline
+    CGSize small = CGSizeMake(160, 80); // smallest preferred PiP size, fixed
+    CGSize inlineSize = CGSizeMake(160, 80); // inline == outside: same size, no grow on exit
     if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
         self.pipView.frame = CGRectMake(8, 44, inlineSize.width, inlineSize.height);
         self.pipLayer.frame = self.pipView.bounds;
@@ -655,6 +655,27 @@
                 [vc setPreferredContentSize:small];
             }
         } @catch (NSException *e) {}
+    }
+
+    // Fixed position: best-effort private KVC to disable drag/resize of the
+    // PiP window. Every key guarded (respondsToSelector + @try) so unknown
+    // keys on any iOS version can never crash. iOS may still allow moving it;
+    // there is no public API to lock PiP position without jailbreak.
+    NSArray<NSString *> *dragKeys = @[@"draggable", @"isDraggable", @"allowsDragging",
+        @"canMove", @"movable", @"isMovable", @"allowsMovement", @"resizable",
+        @"allowsResizing", @"canResize", @"allowsPinchToResize", @"pinchToResizeEnabled"];
+    NSMutableArray *dragTargets = [NSMutableArray arrayWithObject:self.pipController];
+    for (NSString *key in @[@"viewController", @"pictureInPictureViewController", @"contentViewController", @"hostedWindow", @"window"]) {
+        @try { id t = [self.pipController valueForKey:key]; if (t) [dragTargets addObject:t]; } @catch (NSException *e) {}
+    }
+    for (id target in dragTargets) {
+        for (NSString *key in dragKeys) {
+            NSString *setter = [NSString stringWithFormat:@"set%@%@:",
+                [[key substringToIndex:1] uppercaseString], [key substringFromIndex:1]];
+            if ([target respondsToSelector:NSSelectorFromString(setter)]) {
+                @try { [target setValue:@NO forKey:key]; } @catch (NSException *e) {}
+            }
+        }
     }
 }
 
@@ -697,14 +718,14 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 100, 50); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 160, 80); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 100, 50)];
-    self.pipView.backgroundColor = [UIColor blackColor]; self.pipView.opaque = YES; // opaque black corners matching pill
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 160, 80)];
+    self.pipView.backgroundColor = [UIColor blackColor]; self.pipView.opaque = YES; self.pipView.userInteractionEnabled = NO; // fixed position, cannot move // opaque black corners matching pill
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
     self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
-    self.pipLayer.cornerRadius = 25;
+    self.pipLayer.cornerRadius = 40;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     self.pipLayer.opaque = YES; // opaque black corners, pill alpha 0.7 inside buffer
@@ -724,7 +745,7 @@
     // requests a compact 120x60 rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(200, 100);
+    self.pipCallVC.preferredContentSize = CGSizeMake(160, 80);
     self.pipCallVC.view.backgroundColor = [UIColor blackColor]; self.pipCallVC.view.opaque = YES;
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
     self.pipContentView.backgroundColor = [UIColor blackColor]; self.pipContentView.opaque = YES;
@@ -748,7 +769,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 200, H = 100; // buffer same as preferred 200x100
+    const int W = 160, H = 80; // buffer same as preferred/inline 160x80
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -812,7 +833,7 @@
         CGFloat radius = pillRect.size.height / 2.0; // full pill
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
         [[UIColor blackColor] setFill]; UIRectFill(pillRect); // opaque black corners
-        [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.7] setFill]; [pill fill]; // transparent pill alpha 0.7
+        [[UIColor blackColor] setFill]; [pill fill]; // opaque fill, no gray/transparent margins
         static UIImage *yutaImg = nil;
         static dispatch_once_t yutaOnce;
         dispatch_once(&yutaOnce, ^{
@@ -1010,7 +1031,7 @@
         }
         [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 2.5; [pill stroke];
         // Yuta circle avatar left (like reference), no signal bars / no other logo
-        CGFloat avatarD = (entries.count == 1) ? 62 : 46;
+        CGFloat avatarD = (entries.count == 1) ? 50 : 37;
         CGRect avatarRect = CGRectMake(pillRect.origin.x + 7, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
         if (yutaImg) {
             CGContextSaveGState(ctx);
@@ -1030,30 +1051,30 @@
         if (entries.count == 1) {
             // Only FPS counter over moving Yuta background: no bars, no delta
             NSArray *entry = entries.firstObject;
-            NSDictionary *numAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:32],
+            NSDictionary *numAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:26],
                                        NSForegroundColorAttributeName: entry[2], NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-2};
-            NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:17],
+            NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:14],
                                          NSForegroundColorAttributeName: white};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
             CGFloat totalW = numSize.width + 7 + labelSize.width;
-            CGFloat startX = pillRect.origin.x + 80 + (pillRect.size.width - 80 - totalW) / 2; // centre right of avatar
+            CGFloat startX = pillRect.origin.x + 64 + (pillRect.size.width - 64 - totalW) / 2; // centre right of avatar
             [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, pillRect.origin.y+(pillRect.size.height-numSize.height)/2) withAttributes:numAttrs];
             [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+7, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+2) withAttributes:labelAttrs];
         } else {
             // Compact 2x2 grid over Yuta background
-            CGFloat gridX = pillRect.origin.x + 62;
-            CGFloat colW = (pillRect.size.width - 68) / 2;
-            CGFloat rowH = 35;
+            CGFloat gridX = pillRect.origin.x + 50;
+            CGFloat colW = (pillRect.size.width - 54) / 2;
+            CGFloat rowH = 28;
             for (NSUInteger i = 0; i < entries.count; i++) {
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
                 CGFloat cy = pillRect.origin.y + 5 + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:11],
+                NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:9],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
                 [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 6) withAttributes:labelAttrs];
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                NSDictionary *valAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:16],
+                NSDictionary *valAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:13],
                                            NSForegroundColorAttributeName: entry[2]};
                 NSString *valText = entry[0];
                 [valText drawAtPoint:CGPointMake(cx + labelSize.width + 4, cy + 2) withAttributes:valAttrs];
@@ -1097,7 +1118,7 @@
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
     [self applyPiPWindowSize]; // same 120x60 window back inline, pill 93x40 inside
-    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 100, 50); }
+    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 160, 80); }
     // Move the live layer back inline, same small rectangle size.
     if (self.pipView && self.pipLayer.superlayer != self.pipView.layer) {
         [self.pipLayer removeFromSuperlayer];
