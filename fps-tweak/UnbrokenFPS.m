@@ -21,6 +21,16 @@ static const CGFloat kPillHeightMulti  = 32.0;
 @end
 
 @implementation USLockedWindow
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        self.translatesAutoresizingMaskIntoConstraints = YES;
+        self.autoresizingMask = UIViewAutoresizingNone;
+        self.clipsToBounds = YES;
+        self.windowLevel = UIWindowLevelAlert + 5000.0;
+    }
+    return self;
+}
 - (void)setFrame:(CGRect)frame {
     if (self.isLocking || CGSizeEqualToSize(self.lockedSize, CGSizeZero)) {
         [super setFrame:frame];
@@ -30,6 +40,8 @@ static const CGFloat kPillHeightMulti  = 32.0;
     CGFloat x = isnan(frame.origin.x) ? 12.0 : frame.origin.x;
     CGFloat y = isnan(frame.origin.y) ? 48.0 : frame.origin.y;
     [super setFrame:CGRectMake(x, y, self.lockedSize.width, self.lockedSize.height)];
+    self.layer.bounds = CGRectMake(0, 0, self.lockedSize.width, self.lockedSize.height);
+    self.layer.transform = CATransform3DIdentity;
     self.isLocking = NO;
 }
 - (void)setBounds:(CGRect)bounds {
@@ -38,9 +50,26 @@ static const CGFloat kPillHeightMulti  = 32.0;
         return;
     }
     [super setBounds:CGRectMake(0, 0, self.lockedSize.width, self.lockedSize.height)];
+    self.layer.bounds = CGRectMake(0, 0, self.lockedSize.width, self.lockedSize.height);
 }
 - (void)setTransform:(CGAffineTransform)transform {
     [super setTransform:CGAffineTransformIdentity];
+    self.layer.transform = CATransform3DIdentity;
+}
+- (void)setAutoresizingMask:(UIViewAutoresizing)autoresizingMask {
+    [super setAutoresizingMask:UIViewAutoresizingNone];
+}
+- (void)setWindowLevel:(UIWindowLevel)windowLevel {
+    [super setWindowLevel:UIWindowLevelAlert + 5000.0];
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    if (!CGSizeEqualToSize(self.lockedSize, CGSizeZero)) {
+        CGRect f = self.frame;
+        if (fabs(f.size.width - self.lockedSize.width) > 0.1 || fabs(f.size.height - self.lockedSize.height) > 0.1) {
+            [self setFrame:CGRectMake(f.origin.x, f.origin.y, self.lockedSize.width, self.lockedSize.height)];
+        }
+    }
 }
 @end
 
