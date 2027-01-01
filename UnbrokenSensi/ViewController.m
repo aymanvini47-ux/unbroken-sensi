@@ -561,6 +561,7 @@
 // Frames are rendered live from metrics every 0.5s, NOT a video file.
 - (void)enqueueOverlayFrame:(NSDictionary *)metrics {
     if (!self.pipLayer) return;
+    [self applyPiPRotationLock];
     @try {
         if (self.pipLayer.status == AVQueuedSampleBufferRenderingStatusFailed) [self.pipLayer flush];
         CVPixelBufferRef frame = [self renderOverlayPixelBufferWithMetrics:metrics];
@@ -623,12 +624,33 @@
 }
 
 
+- (void)applyPiPRotationLock {
+    // PiP window must not flip to a tall portrait pill when Free Fire
+    // rotates to landscape: if iOS gives portrait bounds, counter-rotate
+    // the content layer 90 degrees so the pill stays landscape/small.
+    if (!self.pipLayer || !self.pipContentView) return;
+    if (!(self.pipController && self.pipController.isPictureInPictureActive)) {
+        self.pipLayer.transform = CATransform3DIdentity;
+        return;
+    }
+    CGRect b = self.pipContentView.bounds;
+    if (b.size.height > b.size.width && b.size.width > 0) {
+        self.pipLayer.transform = CATransform3DMakeRotation(M_PI_2, 0, 0, 1);
+        self.pipLayer.bounds = CGRectMake(0, 0, b.size.height, b.size.width);
+        self.pipLayer.position = CGPointMake(CGRectGetMidX(b), CGRectGetMidY(b));
+    } else {
+        self.pipLayer.transform = CATransform3DIdentity;
+        self.pipLayer.frame = b;
+    }
+    if (self.pipCallVC) self.pipCallVC.preferredContentSize = CGSizeMake(140, 70);
+}
+
 - (void)applyPiPWindowSize {
     // Keep one compact, consistent rectangle across PiP transitions:
     // documented video-call PiP size hint + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(70, 35); // smallest preferred PiP size, fixed
+    CGSize small = CGSizeMake(140, 70); // landscape 2:1 preferred, stays landscape in Free Fire landscape (rotation lock)
     CGSize inlineSize = CGSizeMake(70, 35); // inline == outside: same size, no grow on exit
     if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
         self.pipView.frame = CGRectMake(8, 44, inlineSize.width, inlineSize.height);
@@ -681,6 +703,7 @@
             }
         }
     }
+    [self applyPiPRotationLock];
 }
 
 - (void)applyPiPControlsStyle {
@@ -755,7 +778,7 @@
     // requests a compact 70x35 rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(70, 35);
+    self.pipCallVC.preferredContentSize = CGSizeMake(140, 70); // landscape, never portrait
     self.pipCallVC.view.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipCallVC.view.opaque = YES;
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
     self.pipContentView.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipContentView.opaque = YES;
@@ -779,7 +802,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 210, H = 105; // 3x retina buffer for sharp Yuta logo/text; logical size 70x35
+    const int W = 420, H = 210; // landscape 2:1 buffer matching 140x70 preferred; logical drawing 70x35
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -837,7 +860,7 @@
         UIGraphicsPushContext(ctx);
         // Flip: bitmap context origin is bottom-left.
         CGContextTranslateCTM(ctx, 0, H);
-        CGContextScaleCTM(ctx, 3, -3); // draw in logical 70x35 points at 3x
+        CGContextScaleCTM(ctx, 6, -6); // draw logical 70x35 into 420x210 landscape buffer, sharp
         CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
         CGContextSetShouldAntialias(ctx, YES);
         CGContextSetAllowsAntialiasing(ctx, YES);
@@ -1158,6 +1181,8 @@
 - (void)pictureInPictureController:(AVPictureInPictureController *)c skipByInterval:(CMTime)i completion:(void (^)(void))done { if (done) done(); }
 
 - (BOOL)prefersStatusBarHidden { return YES; }
+- (BOOL)shouldAutorotate { return NO; } // lock orientation: PiP must not flip
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskPortrait; }
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
