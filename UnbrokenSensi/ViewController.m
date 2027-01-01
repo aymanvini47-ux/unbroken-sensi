@@ -624,10 +624,10 @@
     // (preferredContentSize) + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(144, 64);
+    CGSize small = CGSizeMake(110, 48);
     if (self.pipCallVC) {
         self.pipCallVC.preferredContentSize = small;
-        self.pipContentView.frame = CGRectMake(0, 0, small.width, small.height);
+        self.pipContentView.frame = self.pipCallVC.view.bounds;
         self.pipContentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     }
     if (!self.pipController) return;
@@ -692,16 +692,16 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 144, 64); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 110, 48); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 144, 64)];
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 110, 48)];
     self.pipView.backgroundColor = [UIColor clearColor];
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
     self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
     self.pipLayer.cornerRadius = 18;
     self.pipLayer.masksToBounds = YES;
-    self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspect;
+    self.pipLayer.videoGravity = AVLayerVideoGravityResize; // fill whole PiP window, no black sides
     self.pipLayer.opaque = YES;
     self.pipLayer.backgroundColor = [UIColor blackColor].CGColor;
     CMTimebaseRef tb = NULL;
@@ -716,16 +716,23 @@
     [self.view addSubview:self.pipView];
     [self.view bringSubviewToFront:self.pipView];
     // Video-call PiP content source (iOS 15+): the ONLY PiP route with a
-    // documented size hint. preferredContentSize 144x64 asks the system
+    // documented size hint. preferredContentSize 110x48 asks the system
     // for a very small rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(144, 64);
+    self.pipCallVC.preferredContentSize = CGSizeMake(110, 48);
     self.pipCallVC.view.backgroundColor = [UIColor blackColor];
-    self.pipContentView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 144, 64)];
+    self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
     self.pipContentView.backgroundColor = [UIColor blackColor];
     self.pipContentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.pipCallVC.view addSubview:self.pipContentView];
+    self.pipContentView.translatesAutoresizingMaskIntoConstraints = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [self.pipContentView.leadingAnchor constraintEqualToAnchor:self.pipCallVC.view.leadingAnchor],
+        [self.pipContentView.trailingAnchor constraintEqualToAnchor:self.pipCallVC.view.trailingAnchor],
+        [self.pipContentView.topAnchor constraintEqualToAnchor:self.pipCallVC.view.topAnchor],
+        [self.pipContentView.bottomAnchor constraintEqualToAnchor:self.pipCallVC.view.bottomAnchor]
+    ]];
     AVPictureInPictureControllerContentSource *source =
         [[AVPictureInPictureControllerContentSource alloc] initWithActiveVideoCallSourceView:self.pipView contentViewController:self.pipCallVC];
     self.pipController = [[AVPictureInPictureController alloc] initWithContentSource:source];
@@ -737,7 +744,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 288, H = 128;
+    const int W = 220, H = 96; // same 110:48 aspect
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -797,8 +804,8 @@
         CGContextTranslateCTM(ctx, 0, H);
         CGContextScaleCTM(ctx, 1, -1);
         // Small square-ish rectangle: Yuta logo as moving translucent background
-        CGFloat radius = 28;
-        CGRect pillRect = CGRectMake(4,4,W-8,H-8);
+        CGFloat radius = 20;
+        CGRect pillRect = CGRectMake(0,0,W,H); // fills entire window: no black margins
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
         [[UIColor blackColor] setFill]; [pill fill]; // pill background black, Yuta moves over it
         static UIImage *yutaImg = nil;
@@ -988,11 +995,11 @@
             CGContextSaveGState(ctx);
             [pill addClip];
             double phase = [[NSDate date] timeIntervalSince1970];
-            CGFloat osc = (CGFloat)(sin(phase * 1.6) * 8.0); // Yuta oscillates left/right
-            CGFloat imgH = pillRect.size.height * 2.6, imgW = imgH;
+            CGFloat osc = (CGFloat)(sin(phase * 1.6) * 6.0); // Yuta oscillates left/right
+            CGFloat imgW = pillRect.size.width * 1.12, imgH = imgW; // aspect-fill whole rectangle
             [yutaImg drawInRect:CGRectMake((W - imgW) / 2 + osc, pillRect.origin.y + (pillRect.size.height - imgH) / 2, imgW, imgH)
-                      blendMode:kCGBlendModeNormal alpha:0.95];
-            [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.12] setFill];
+                      blendMode:kCGBlendModeNormal alpha:1.0];
+            [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.08] setFill];
             UIRectFill(pillRect);
             CGContextRestoreGState(ctx);
         }
@@ -1002,9 +1009,9 @@
         if (entries.count == 1) {
             // Only FPS counter over moving Yuta background: no bars, no delta
             NSArray *entry = entries.firstObject;
-            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:42],
+            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:34],
                                        NSForegroundColorAttributeName: entry[2], NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-4};
-            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:22],
+            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:18],
                                          NSForegroundColorAttributeName: white};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
@@ -1045,6 +1052,7 @@
 - (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)controller {
     [self applyPiPControlsStyle];
     // Move the live layer into the PiP window content view.
+    if (self.pipContentView) { [self.pipCallVC.view layoutIfNeeded]; [self.pipContentView layoutIfNeeded]; }
     if (self.pipContentView && self.pipLayer.superlayer != self.pipContentView.layer) {
         [self.pipLayer removeFromSuperlayer];
         self.pipLayer.frame = self.pipContentView.bounds;
@@ -1054,6 +1062,7 @@
 }
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
     [self applyPiPControlsStyle];
+    if (self.pipContentView) { [self.pipCallVC.view layoutIfNeeded]; [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
     // stay: user goes home then enters Free Fire manually
 }
@@ -1085,7 +1094,9 @@
     return CMTimeRangeMake(kCMTimeZero, CMTimeMake(86400, 1)); // finite: no LIVE badge
 }
 - (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)c { return NO; }
-- (void)pictureInPictureController:(AVPictureInPictureController *)c didTransitionToRenderSize:(CGSize)s {}
+- (void)pictureInPictureController:(AVPictureInPictureController *)c didTransitionToRenderSize:(CGSize)s {
+    if (self.pipContentView) { [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
+}
 - (void)pictureInPictureController:(AVPictureInPictureController *)c skipByInterval:(CMTime)i completion:(void (^)(void))done { if (done) done(); }
 
 - (BOOL)prefersStatusBarHidden { return YES; }
