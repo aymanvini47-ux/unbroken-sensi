@@ -642,7 +642,7 @@
         self.pipLayer.transform = CATransform3DIdentity;
         self.pipLayer.frame = b;
     }
-    if (self.pipCallVC) self.pipCallVC.preferredContentSize = CGSizeMake(400, 60);
+    if (self.pipCallVC) self.pipCallVC.preferredContentSize = CGSizeMake(200, 50);
 }
 
 - (void)applyPiPWindowSize {
@@ -650,8 +650,8 @@
     // documented video-call PiP size hint + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(400, 60);
-    CGSize inlineSize = CGSizeMake(140, 21); // wide-flat 400x60 aspect inline
+    CGSize small = CGSizeMake(200, 50);
+    CGSize inlineSize = CGSizeMake(132, 33);
     if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
         self.pipView.frame = CGRectMake(8, 44, inlineSize.width, inlineSize.height);
         self.pipLayer.frame = self.pipView.bounds;
@@ -775,10 +775,10 @@
     [self.view addSubview:self.pipView];
     [self.view bringSubviewToFront:self.pipView];
     // Video-call PiP content source (iOS 15+): the documented size hint
-    // requests a wide-flat 400x60 rectangle (iOS treats preferredContentSize as shape; wide flat shrinks height) instead of the tall playback window,
+    // requests a 200x50 rectangle (4:1) instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(400, 60);
+    self.pipCallVC.preferredContentSize = CGSizeMake(200, 50);
     self.pipCallVC.view.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipCallVC.view.opaque = YES;
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
     self.pipContentView.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipContentView.opaque = YES;
@@ -802,7 +802,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 1200, H = 180; // 400x60 aspect (20:3), logical 200x30 at 6x
+    const int W = 800, H = 200;
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -867,8 +867,8 @@
         // Pill fills the whole window edge-to-edge: no scaled-down
         // pill and no big dark background surround around it.
         [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill];
-        UIRectFill(CGRectMake(0, 0, 200, 30));
-        CGRect pillRect = CGRectMake(0.75, 0.75, 198.5, 28.5);
+        UIRectFill(CGRectMake(0, 0, 133.33, 33.33));
+        CGRect pillRect = CGRectMake(0.75, 0.75, 131.83, 31.83);
         CGFloat radius = pillRect.size.height / 2.0; // full pill
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
         [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill]; [pill fill]; UIRectFill(pillRect); // opaque background like reference, no transparency
@@ -1070,7 +1070,7 @@
         [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 1.5; [pill stroke];
         // Yuta circle avatar left (like reference), no signal bars / no other logo
         CGFloat avatarD = (entries.count == 1) ? 24 : 20;
-        CGRect avatarRect = CGRectMake(pillRect.origin.x + 52, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
+        CGRect avatarRect = CGRectMake(pillRect.origin.x + 35, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
         if (yutaImg) {
             CGContextSaveGState(ctx);
             [[UIBezierPath bezierPathWithOvalInRect:avatarRect] addClip];
@@ -1083,7 +1083,7 @@
         UIBezierPath *avatarRing = [UIBezierPath bezierPathWithOvalInRect:avatarRect];
         avatarRing.lineWidth = 1.5; [avatarRing stroke];
         [[UIColor colorWithRed:1 green:0.15 blue:0.25 alpha:1] setFill];
-        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(pillRect.origin.x + 51, pillRect.origin.y + 2, 5, 5)] fill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(pillRect.origin.x + 34, pillRect.origin.y + 2, 5, 5)] fill];
 
 
         if (entries.count == 1) {
@@ -1096,15 +1096,15 @@
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
             CGFloat totalW = numSize.width + 2 + labelSize.width; // FPS label close to number
-            CGFloat availX = pillRect.origin.x + 80; CGFloat availW = 68; CGFloat startX = availX + MAX(0, (availW - totalW) / 2); if (startX + totalW > pillRect.origin.x + pillRect.size.width - 2) startX = pillRect.origin.x + pillRect.size.width - 2 - totalW; 
+            CGFloat availX = pillRect.origin.x + 63; CGFloat availW = 42; CGFloat startX = availX + MAX(0, (availW - totalW) / 2); if (startX + totalW > pillRect.origin.x + pillRect.size.width - 2) startX = pillRect.origin.x + pillRect.size.width - 2 - totalW; 
             [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, pillRect.origin.y+(pillRect.size.height-numSize.height)/2) withAttributes:numAttrs];
             [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+2, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+2) withAttributes:labelAttrs];
         } else {
             // Compact 2x2 grid: label stacked OVER value in each cell.
             // (Old side-by-side label+value overflowed its 20pt column
             // into the next cell -> FPS/CPU/RAM/TEMP overlap glitch.)
-            CGFloat gridX = pillRect.origin.x + 78;
-            CGFloat gridW = 92;
+            CGFloat gridX = pillRect.origin.x + 62;
+            CGFloat gridW = 66;
             CGFloat colW = gridW / 2.0;
             NSUInteger rows = (entries.count + 1) / 2;
             CGFloat rowH = pillRect.size.height / MAX(1, (CGFloat)rows);
