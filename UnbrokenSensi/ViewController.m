@@ -469,7 +469,7 @@
     if (!self.fpsDisplayLink) {
         self.fpsDisplayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(fpsTick:)];
         if (@available(iOS 15.0, *)) {
-            float maxFps = MIN(144.0f, (float)[UIScreen mainScreen].maximumFramesPerSecond); // FPS display cap: max 144 everywhere
+            float maxFps = (float)[UIScreen mainScreen].maximumFramesPerSecond;
             self.fpsDisplayLink.preferredFrameRateRange = CAFrameRateRangeMake(30, maxFps, maxFps);
         }
         [self.fpsDisplayLink addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
@@ -486,7 +486,7 @@
     self.fpsFrameCount++;
     CFTimeInterval elapsed = link.timestamp - self.fpsLastTime;
     if (elapsed >= 0.5) {
-        self.currentFPS = MIN(144.0, self.fpsFrameCount / elapsed); // cap displayed FPS at 144
+        self.currentFPS = self.fpsFrameCount / elapsed;
         self.fpsFrameCount = 0;
         self.fpsLastTime = link.timestamp;
     }
@@ -529,12 +529,11 @@
     NSArray *labels = @[@"Nominal", @"Fair", @"Serious", @"Critical"];
     NSArray *temps = @[@32, @38, @42, @46];
     NSInteger idx = MIN(MAX((NSInteger)thermal, 0), 3);
-    double fps = MIN(144.0, self.currentFPS > 0 ? self.currentFPS : [UIScreen mainScreen].maximumFramesPerSecond); // cap displayed FPS at 144
-    NSInteger cappedRefreshRate = MIN(144, [UIScreen mainScreen].maximumFramesPerSecond); // cap max/refresh display at 144
+    double fps = self.currentFPS > 0 ? self.currentFPS : [UIScreen mainScreen].maximumFramesPerSecond;
     return @{
         @"fps": @(round(fps)),
-        @"maxFps": @(cappedRefreshRate),
-        @"refreshRate": @(cappedRefreshRate),
+        @"maxFps": @([UIScreen mainScreen].maximumFramesPerSecond),
+        @"refreshRate": @([UIScreen mainScreen].maximumFramesPerSecond),
         @"cpuPercent": @([self cpuUsagePercent]),
         @"ramUsedBytes": @(usedRam),
         @"ramTotalBytes": @(totalRam),
@@ -561,7 +560,6 @@
 // Frames are rendered live from metrics every 0.5s, NOT a video file.
 - (void)enqueueOverlayFrame:(NSDictionary *)metrics {
     if (!self.pipLayer) return;
-    [self applyPiPRotationLock];
     @try {
         if (self.pipLayer.status == AVQueuedSampleBufferRenderingStatusFailed) [self.pipLayer flush];
         CVPixelBufferRef frame = [self renderOverlayPixelBufferWithMetrics:metrics];
@@ -599,66 +597,31 @@
     [self.silentPlayer play];
 }
 - (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame {
-    self.pipShouldOpenGame = YES; // ACTIVE opens installed Free Fire after PiP starts
+    // The floating FPS panel is now provided by the SpringBoard tweak's
+    // fixed-size UIWindow. Do not start AVPictureInPicture: iOS owns and
+    // resizes PiP when another app becomes active.
     self.pendingGameVariant = variant ?: @"";
+    self.pipShouldOpenGame = NO;
     self.pipOpenedGame = NO;
-    [self startFPSMetrics];
-    AVAudioSession *session = [AVAudioSession sharedInstance];
-    [session setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:nil];
-    [session setActive:YES error:nil]; [self startSilentKeepAlive];
-    if (@available(iOS 15.0, *)) {
-        if ([AVPictureInPictureController isPictureInPictureSupported]) {
-            @try {
-                [self setupPiPOverlay];
-                [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-                self.pipStartAttempts = 0;
-                [self tryStartPiP];
-                // One-tap guarantee: if PiP start lags, still open Free Fire
-                // quickly; canStartPictureInPictureAutomaticallyFromInline
-                // brings the rectangle up as the app backgrounds.
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
-                return;
-            } @catch (NSException *e) {}
-        }
+    if (openGame) {
+        [self openFreeFireVariant:self.pendingGameVariant];
     }
 }
 
-
-- (void)applyPiPRotationLock {
-    // PiP window must not flip to a tall portrait pill when Free Fire
-    // rotates to landscape: if iOS gives portrait bounds, counter-rotate
-    // the content layer 90 degrees so the pill stays landscape/small.
-    if (!self.pipLayer || !self.pipContentView) return;
-    if (!(self.pipController && self.pipController.isPictureInPictureActive)) {
-        self.pipLayer.transform = CATransform3DIdentity;
-        return;
-    }
-    CGRect b = self.pipContentView.bounds;
-    if (b.size.height > b.size.width && b.size.width > 0) {
-        self.pipLayer.transform = CATransform3DMakeRotation(M_PI_2, 0, 0, 1);
-        self.pipLayer.bounds = CGRectMake(0, 0, b.size.height, b.size.width);
-        self.pipLayer.position = CGPointMake(CGRectGetMidX(b), CGRectGetMidY(b));
-    } else {
-        self.pipLayer.transform = CATransform3DIdentity;
-        self.pipLayer.frame = b;
-    }
-    if (self.pipCallVC) self.pipCallVC.preferredContentSize = CGSizeMake(100, 50);
-}
 
 - (void)applyPiPWindowSize {
-    // Keep one compact, consistent rectangle across PiP transitions:
-    // documented video-call PiP size hint + best-effort private KVC size keys.
+    // Force the smallest rectangle: documented video-call PiP size hint
+    // (preferredContentSize) + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(100, 50);
-    CGSize inlineSize = CGSizeMake(70, 35); // inline == outside: same size, no grow on exit
+    CGSize small = CGSizeMake(180, 90); // window request; visible pill inside is 140x60, rest transparent alpha 0
     if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
-        self.pipView.frame = CGRectMake(8, 44, inlineSize.width, inlineSize.height);
+        self.pipView.frame = CGRectMake(8, 44, small.width, small.height);
         self.pipLayer.frame = self.pipView.bounds;
     }
     if (self.pipCallVC) {
         self.pipCallVC.preferredContentSize = small;
-        [self.pipCallVC.view layoutIfNeeded]; self.pipContentView.frame = self.pipCallVC.view.bounds; if (self.pipController && self.pipController.isPictureInPictureActive) self.pipLayer.frame = self.pipContentView.bounds; else if (self.pipView) self.pipLayer.frame = self.pipView.bounds;
+        self.pipContentView.frame = self.pipCallVC.view.bounds;
         self.pipContentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     }
     if (!self.pipController) return;
@@ -682,28 +645,6 @@
             }
         } @catch (NSException *e) {}
     }
-
-    // Fixed position: best-effort private KVC to disable drag/resize of the
-    // PiP window. Every key guarded (respondsToSelector + @try) so unknown
-    // keys on any iOS version can never crash. iOS may still allow moving it;
-    // there is no public API to lock PiP position without jailbreak.
-    NSArray<NSString *> *dragKeys = @[@"draggable", @"isDraggable", @"allowsDragging",
-        @"canMove", @"movable", @"isMovable", @"allowsMovement", @"resizable",
-        @"allowsResizing", @"canResize", @"allowsPinchToResize", @"pinchToResizeEnabled"];
-    NSMutableArray *dragTargets = [NSMutableArray arrayWithObject:self.pipController];
-    for (NSString *key in @[@"viewController", @"pictureInPictureViewController", @"contentViewController", @"hostedWindow", @"window"]) {
-        @try { id t = [self.pipController valueForKey:key]; if (t) [dragTargets addObject:t]; } @catch (NSException *e) {}
-    }
-    for (id target in dragTargets) {
-        for (NSString *key in dragKeys) {
-            NSString *setter = [NSString stringWithFormat:@"set%@%@:",
-                [[key substringToIndex:1] uppercaseString], [key substringFromIndex:1]];
-            if ([target respondsToSelector:NSSelectorFromString(setter)]) {
-                @try { [target setValue:@NO forKey:key]; } @catch (NSException *e) {}
-            }
-        }
-    }
-    [self applyPiPRotationLock];
 }
 
 - (void)applyPiPControlsStyle {
@@ -726,21 +667,15 @@
 }
 
 - (void)tryStartPiP {
-    if (!self.pipController) return;
-    if (self.pipController.isPictureInPictureActive) {
-        // One tap must open the game even if PiP was already running
-        // (didStart will not fire again) — no double tap needed.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; });
-        return;
-    }
+    if (!self.pipController || self.pipController.isPictureInPictureActive) return;
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
     [self applyPiPControlsStyle];
     if (self.pipController.isPictureInPicturePossible) {
         [self.pipController startPictureInPicture];
         return;
     }
-    if (++self.pipStartAttempts < 40) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self tryStartPiP]; });
+    if (++self.pipStartAttempts < 20) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self tryStartPiP]; });
     }
 }
 
@@ -751,18 +686,18 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 70, 35); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 180, 90); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 70, 35)];
-    self.pipView.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipView.opaque = YES; self.pipView.userInteractionEnabled = NO; // fixed position, cannot move // opaque black corners matching pill
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 180, 90)];
+    self.pipView.backgroundColor = [UIColor clearColor];
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
-    self.pipLayer.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1].CGColor;
-    self.pipLayer.cornerRadius = 17.5;
-    self.pipLayer.masksToBounds = YES;
-    self.pipLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
-    self.pipLayer.opaque = YES; // opaque background like reference
-    self.pipLayer.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1].CGColor;
+    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
+    self.pipLayer.cornerRadius = 0;
+    self.pipLayer.masksToBounds = NO;
+    self.pipLayer.videoGravity = AVLayerVideoGravityResize;
+    self.pipLayer.opaque = NO; // transparent alpha around the small pill
+    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
     CMTimebaseRef tb = NULL;
     CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
     if (tb) {
@@ -774,14 +709,15 @@
     [self.pipView.layer addSublayer:self.pipLayer];
     [self.view addSubview:self.pipView];
     [self.view bringSubviewToFront:self.pipView];
-    // Video-call PiP content source (iOS 15+): the documented size hint
-    // requests a compact 70x35 rectangle instead of the tall playback window,
+    // Video-call PiP content source (iOS 15+): the ONLY PiP route with a
+    // documented size hint. preferredContentSize 180x90 asks the system
+    // for a very small rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(100, 50);
-    self.pipCallVC.view.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipCallVC.view.opaque = YES;
+    self.pipCallVC.preferredContentSize = CGSizeMake(180, 90);
+    self.pipCallVC.view.backgroundColor = [UIColor clearColor]; self.pipCallVC.view.opaque = NO;
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
-    self.pipContentView.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipContentView.opaque = YES;
+    self.pipContentView.backgroundColor = [UIColor clearColor]; self.pipContentView.opaque = NO;
     self.pipContentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.pipCallVC.view addSubview:self.pipContentView];
     self.pipContentView.translatesAutoresizingMaskIntoConstraints = NO;
@@ -802,7 +738,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 420, H = 210;
+    const int W = 360, H = 180; // 180x90pt window @2x; pill drawn 280x120px = 140x60pt centred, rest alpha 0
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -819,9 +755,9 @@
     CGContextRef ctx = CGBitmapContextCreate(base, W, H, 8, bytesPerRow, space,
                                              kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     if (ctx) {
-        memset(base, 0, bytesPerRow * H);
-        // opaque black corners matching pill (filled below after flip)
-        double fps = MIN(144.0, [metrics[@"fps"] doubleValue]); // live device FPS, capped at 144 for display
+        memset(base, 0, bytesPerRow * H); // fully transparent alpha 0 everywhere
+        CGContextClearRect(ctx, CGRectMake(0, 0, W, H));
+        double fps = [metrics[@"fps"] doubleValue]; // live device FPS from CADisplayLink
         double cpu = [metrics[@"cpuPercent"] doubleValue];
         double ram = [metrics[@"ramPercent"] doubleValue];
         double temp = [metrics[@"temperatureEstimateC"] doubleValue];
@@ -835,7 +771,7 @@
         NSMutableArray<NSArray *> *entries = [NSMutableArray array];
         for (NSString *key in selection) {
             if ([key isEqualToString:@"fps"]) {
-                double cap = MIN(144.0, [metrics[@"maxFps"] doubleValue]); if (cap < 30) cap = 60; // cap max 144
+                double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
                 UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
                 [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
             } else if ([key isEqualToString:@"cpu"]) {
@@ -850,7 +786,7 @@
             }
         }
         if (entries.count == 0) {
-            double cap = MIN(144.0, [metrics[@"maxFps"] doubleValue]); if (cap < 30) cap = 60; // cap max 144
+            double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
             UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
             [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
         }
@@ -860,18 +796,12 @@
         UIGraphicsPushContext(ctx);
         // Flip: bitmap context origin is bottom-left.
         CGContextTranslateCTM(ctx, 0, H);
-        CGContextScaleCTM(ctx, 6, -6);
-        CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
-        CGContextSetShouldAntialias(ctx, YES);
-        CGContextSetAllowsAntialiasing(ctx, YES);
-        // Pill fills the whole window edge-to-edge: no scaled-down
-        // pill and no big dark background surround around it.
-        [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill];
-        UIRectFill(CGRectMake(0, 0, 70, 35));
-        CGRect pillRect = CGRectMake(0.75, 0.75, 68.5, 33.5);
+        CGContextScaleCTM(ctx, 1, -1);
+        // Small square-ish rectangle: Yuta logo as moving translucent background
+        CGRect pillRect = CGRectMake((W-280)/2.0, (H-120)/2.0, 280, 120); // small pill centred in large transparent window
         CGFloat radius = pillRect.size.height / 2.0; // full pill
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
-        [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill]; [pill fill]; UIRectFill(pillRect); // opaque background like reference, no transparency
+        [[UIColor blackColor] setFill]; [pill fill]; // pill background black, Yuta moves over it
         static UIImage *yutaImg = nil;
         static dispatch_once_t yutaOnce;
         dispatch_once(&yutaOnce, ^{
@@ -1059,73 +989,63 @@
             CGContextSaveGState(ctx);
             [pill addClip];
             double phase = [[NSDate date] timeIntervalSince1970];
-            CGFloat osc = (CGFloat)(sin(phase * 1.6) * 3.0); // Yuta oscillates left/right
-            CGFloat imgW = pillRect.size.width * 1.12, imgH = imgW * 0.5; // aspect-fill whole wide rectangle
+            CGFloat osc = (CGFloat)(sin(phase * 1.6) * 6.0); // Yuta oscillates left/right
+            CGFloat imgW = pillRect.size.width * 1.12, imgH = imgW; // aspect-fill whole rectangle
             [yutaImg drawInRect:CGRectMake(pillRect.origin.x + (pillRect.size.width - imgW) / 2 + osc, pillRect.origin.y + (pillRect.size.height - imgH) / 2, imgW, imgH)
-                      blendMode:kCGBlendModeNormal alpha:0.38];
-            [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:0.45] setFill];
+                      blendMode:kCGBlendModeNormal alpha:0.55];
+            [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.45] setFill];
             UIRectFill(pillRect);
             CGContextRestoreGState(ctx);
         }
-        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 1.5; [pill stroke];
+        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 5; [pill stroke];
         // Yuta circle avatar left (like reference), no signal bars / no other logo
-        CGFloat avatarD = (entries.count == 1) ? 26 : 18;
-        CGRect avatarRect = CGRectMake(pillRect.origin.x + 3, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
+        CGFloat avatarD = (entries.count == 1) ? 84 : 64;
+        CGRect avatarRect = CGRectMake(pillRect.origin.x + 14, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
         if (yutaImg) {
             CGContextSaveGState(ctx);
             [[UIBezierPath bezierPathWithOvalInRect:avatarRect] addClip];
             double phase2 = [[NSDate date] timeIntervalSince1970];
-            CGFloat osc2 = (CGFloat)(sin(phase2 * 1.6) * 1.5);
-            CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh); [yutaImg drawInRect:CGRectInset(avatarRect, -2 + osc2, -2) blendMode:kCGBlendModeNormal alpha:1.0];
+            CGFloat osc2 = (CGFloat)(sin(phase2 * 1.6) * 3.0);
+            [yutaImg drawInRect:CGRectInset(avatarRect, -6 + osc2, -6) blendMode:kCGBlendModeNormal alpha:1.0];
             CGContextRestoreGState(ctx);
         }
         [[UIColor colorWithRed:0.65 green:0.3 blue:1.0 alpha:1] setStroke];
         UIBezierPath *avatarRing = [UIBezierPath bezierPathWithOvalInRect:avatarRect];
-        avatarRing.lineWidth = 1.5; [avatarRing stroke];
+        avatarRing.lineWidth = 4; [avatarRing stroke];
         [[UIColor colorWithRed:1 green:0.15 blue:0.25 alpha:1] setFill];
-        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(pillRect.origin.x + 2, pillRect.origin.y + 2, 5, 5)] fill];
+        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(pillRect.origin.x + 10, pillRect.origin.y + 8, 16, 16)] fill]; // red dot
 
 
         if (entries.count == 1) {
             // Only FPS counter over moving Yuta background: no bars, no delta
             NSArray *entry = entries.firstObject;
-            NSDictionary *numAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:14],
-                                       NSForegroundColorAttributeName: entry[2], NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-2};
-            NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:8],
+            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:44],
+                                       NSForegroundColorAttributeName: entry[2], NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-4};
+            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:24],
                                          NSForegroundColorAttributeName: white};
             CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
             CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-            CGFloat totalW = numSize.width + 2 + labelSize.width; // FPS label close to number
-            CGFloat availX = pillRect.origin.x + 31; CGFloat availW = pillRect.size.width - 31 - 2; CGFloat startX = availX + MAX(0, (availW - totalW) / 2); if (startX + totalW > pillRect.origin.x + pillRect.size.width - 2) startX = pillRect.origin.x + pillRect.size.width - 2 - totalW; 
+            CGFloat totalW = numSize.width + 14 + labelSize.width;
+            CGFloat startX = pillRect.origin.x + 112 + (pillRect.size.width - 112 - totalW) / 2; // centre right of avatar
             [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, pillRect.origin.y+(pillRect.size.height-numSize.height)/2) withAttributes:numAttrs];
-            [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+2, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+2) withAttributes:labelAttrs];
+            [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+14, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+4) withAttributes:labelAttrs];
         } else {
-            // Compact 2x2 grid: label stacked OVER value in each cell.
-            // (Old side-by-side label+value overflowed its 20pt column
-            // into the next cell -> FPS/CPU/RAM/TEMP overlap glitch.)
-            CGFloat gridX = pillRect.origin.x + 22;
-            CGFloat gridW = pillRect.origin.x + pillRect.size.width - 2 - gridX;
-            CGFloat colW = gridW / 2.0;
-            NSUInteger rows = (entries.count + 1) / 2;
-            CGFloat rowH = pillRect.size.height / MAX(1, (CGFloat)rows);
+            // Compact 2x2 grid over Yuta background
+            CGFloat gridX = pillRect.origin.x + 88;
+            CGFloat colW = (pillRect.size.width - 100) / 2;
+            CGFloat rowH = 44;
             for (NSUInteger i = 0; i < entries.count; i++) {
                 NSArray *entry = entries[i];
                 CGFloat cx = gridX + (i % 2) * colW;
-                CGFloat cy = pillRect.origin.y + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:5],
+                CGFloat cy = pillRect.origin.y + 10 + (i / 2) * rowH;
+                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:16],
                                              NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
-                NSDictionary *valAttrs = @{NSFontAttributeName:  [UIFont boldSystemFontOfSize:7.5],
-                                           NSForegroundColorAttributeName: entry[2],
-                                           NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-2};
-                // Centre each line inside its own cell, clamped to cell width
+                [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 12) withAttributes:labelAttrs];
                 CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                CGSize valSize = [(NSString *)entry[0] sizeWithAttributes:valAttrs];
-                CGFloat lx = cx + MAX(0, (colW - labelSize.width) / 2);
-                CGFloat vx = cx + MAX(0, (colW - valSize.width) / 2);
-                CGFloat blockH = labelSize.height + valSize.height - 2;
-                CGFloat topY = cy + MAX(0, (rowH - blockH) / 2);
-                [(NSString *)entry[1] drawAtPoint:CGPointMake(lx, topY) withAttributes:labelAttrs];
-                [(NSString *)entry[0] drawAtPoint:CGPointMake(vx, topY + labelSize.height - 2) withAttributes:valAttrs];
+                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:23],
+                                           NSForegroundColorAttributeName: entry[2]};
+                NSString *valText = entry[0];
+                [valText drawAtPoint:CGPointMake(cx + labelSize.width + 8, cy + 4) withAttributes:valAttrs];
             }
         }
         UIGraphicsPopContext();
@@ -1151,11 +1071,10 @@
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
 }
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
-    self.pipView.hidden = YES; // hide inline view: no ghost double UI
     [self applyPiPControlsStyle];
     if (self.pipContentView) { [self.pipCallVC.view layoutIfNeeded]; [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
     [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self openGameAfterPiP]; }); // open fast: 0.2s after PiP starts
+    // stay: user goes home then enters Free Fire manually
 }
 
 - (void)pictureInPictureController:(AVPictureInPictureController *)controller
@@ -1165,8 +1084,8 @@
 }
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
-    [self applyPiPWindowSize]; // same 70x35 window back inline, pill fills window
-    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 70, 35); }
+    [self applyPiPWindowSize]; // same 180x90 window back inline, pill 140x60 inside
+    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 180, 90); }
     // Move the live layer back inline, same small rectangle size.
     if (self.pipView && self.pipLayer.superlayer != self.pipView.layer) {
         [self.pipLayer removeFromSuperlayer];
@@ -1188,14 +1107,12 @@
 }
 - (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)c { return NO; }
 - (void)pictureInPictureController:(AVPictureInPictureController *)c didTransitionToRenderSize:(CGSize)s {
-    [self applyPiPControlsStyle]; // reapply 70x35 window / 73x32 pill on every size transition
+    [self applyPiPControlsStyle]; // reapply 180x90 window / 140x60 pill on every size transition
     if (self.pipContentView) { [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
 }
 - (void)pictureInPictureController:(AVPictureInPictureController *)c skipByInterval:(CMTime)i completion:(void (^)(void))done { if (done) done(); }
 
 - (BOOL)prefersStatusBarHidden { return YES; }
-- (BOOL)shouldAutorotate { return NO; } // lock orientation: PiP must not flip
-- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskPortrait; }
 
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
