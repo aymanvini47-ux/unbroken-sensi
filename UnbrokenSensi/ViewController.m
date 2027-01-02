@@ -2,15 +2,13 @@
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <Photos/Photos.h>
-#import <AVKit/AVKit.h>
 #import <CoreMedia/CoreMedia.h>
-#import <CoreVideo/CoreVideo.h>
 #import <QuartzCore/QuartzCore.h>
 #include <mach/mach.h>
 #import <objc/message.h>
 #include <sys/utsname.h>
 
-@interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate, AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate>
+@interface ViewController () <WKScriptMessageHandler, WKNavigationDelegate>
 @property (nonatomic, strong) WKWebView *webView;
 @property (nonatomic, strong) AVPlayer *introPlayer;
 @property (nonatomic, strong) AVPlayerLayer *introLayer;
@@ -29,16 +27,9 @@
 @property (nonatomic, assign) double previousOverlayFPS;
 @property (nonatomic, assign) unsigned long long prevCpuUsed;
 @property (nonatomic, assign) unsigned long long prevCpuTotal;
-@property (nonatomic, strong) AVSampleBufferDisplayLayer *pipLayer;
-@property (nonatomic, strong) UIView *pipView;
-@property (nonatomic, assign) NSInteger pipStartAttempts;
-@property (nonatomic, strong) AVPictureInPictureController *pipController;
-@property (nonatomic, strong) AVPictureInPictureVideoCallViewController *pipCallVC;
-@property (nonatomic, strong) UIView *pipContentView;
-@property (nonatomic, strong) AVAudioPlayer *silentPlayer;
+@property (nonatomic, strong) UIWindow *fpsWindow;
+@property (nonatomic, strong) UILabel *fpsWindowLabel;
 @property (nonatomic, copy) NSString *pendingGameVariant;
-@property (nonatomic, assign) BOOL pipOpenedGame;
-@property (nonatomic, assign) BOOL pipShouldOpenGame;
 @property (nonatomic, copy) NSArray<NSString *> *overlaySelection;
 @property (nonatomic, copy) NSDictionary *latestFPSMetrics;
 @end
@@ -436,7 +427,7 @@
 }
 
 
-#pragma mark - FPS metrics + PiP overlay
+#pragma mark - FPS metrics + own FPS window
 
 // Overlay selection from JS, e.g. {variant:"max", overlay:["fps","cpu","ram","temp"]}.
 // Unknown/duplicate entries are dropped, order is preserved, and an
@@ -553,564 +544,109 @@
         NSString *js = [NSString stringWithFormat:@"if (window.onFPSMetrics) window.onFPSMetrics(%@);", json];
         [self.webView evaluateJavaScript:js completionHandler:nil];
     }
-    [self enqueueOverlayFrame:m];
+    [self updateFPSWindowWithMetrics:m];
 }
 
-// Live original overlay: AVSampleBufferDisplayLayer PiP (iOS 15+).
-// Frames are rendered live from metrics every 0.5s, NOT a video file.
-- (void)enqueueOverlayFrame:(NSDictionary *)metrics {
-    if (!self.pipLayer) return;
-    @try {
-        if (self.pipLayer.status == AVQueuedSampleBufferRenderingStatusFailed) [self.pipLayer flush];
-        CVPixelBufferRef frame = [self renderOverlayPixelBufferWithMetrics:metrics];
-        if (!frame) return;
-        CMVideoFormatDescriptionRef format = NULL;
-        CMVideoFormatDescriptionCreateForImageBuffer(kCFAllocatorDefault, frame, &format);
-        CMSampleTimingInfo timing;
-        timing.presentationTimeStamp = self.pipLayer.controlTimebase ? CMTimebaseGetTime(self.pipLayer.controlTimebase) : CMClockGetTime(CMClockGetHostTimeClock());
-        timing.duration = CMTimeMake(3600, 1); // keep last live frame visible, never expire to black
-        timing.decodeTimeStamp = kCMTimeInvalid;
-        CMSampleBufferRef sample = NULL;
-        CMSampleBufferCreateReadyWithImageBuffer(kCFAllocatorDefault, frame, format, &timing, &sample);
-        if (sample) {
-            CFArrayRef att = CMSampleBufferGetSampleAttachmentsArray(sample, YES);
-            if (att && CFArrayGetCount(att) > 0) {
-                CFMutableDictionaryRef d = (CFMutableDictionaryRef)CFArrayGetValueAtIndex(att, 0);
-                CFDictionarySetValue(d, kCMSampleAttachmentKey_DisplayImmediately, kCFBooleanTrue);
+#pragma mark - FPS window (own UIWindow, no picture-in-picture)
+
+- (void)showFPSWindow {
+    if (!self.fpsWindow) {
+        CGRect frame = CGRectMake(12, 54, 140, 60);
+        UIWindow *window = nil;
+        if (@available(iOS 13.0, *)) {
+            for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+                if ([scene isKindOfClass:[UIWindowScene class]]) {
+                    window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+                    break;
+                }
             }
-            [self.pipLayer enqueueSampleBuffer:sample];
-            CFRelease(sample);
         }
-        if (format) CFRelease(format);
-        CVPixelBufferRelease(frame);
-    } @catch (NSException *e) {}
+        if (!window) window = [[UIWindow alloc] initWithFrame:frame];
+        window.frame = frame;
+        window.windowLevel = UIWindowLevelStatusBar + 100;
+        window.backgroundColor = [UIColor clearColor];
+        window.rootViewController = [UIViewController new];
+        window.rootViewController.view.backgroundColor = [UIColor clearColor];
+
+        UIView *pill = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 140, 60)];
+        pill.backgroundColor = [UIColor colorWithRed:0.04 green:0.02 blue:0.09 alpha:0.92];
+        pill.layer.cornerRadius = 18;
+        pill.layer.borderWidth = 1.5;
+        pill.layer.borderColor = [UIColor colorWithRed:0.62 green:0.30 blue:0.98 alpha:1].CGColor;
+        pill.clipsToBounds = YES;
+        [window.rootViewController.view addSubview:pill];
+
+        UILabel *label = [[UILabel alloc] initWithFrame:pill.bounds];
+        label.textAlignment = NSTextAlignmentCenter;
+        label.numberOfLines = 2;
+        label.font = [UIFont boldSystemFontOfSize:20];
+        label.textColor = [UIColor colorWithRed:0.29 green:0.87 blue:0.50 alpha:1];
+        label.text = @"-- FPS";
+        [pill addSubview:label];
+        self.fpsWindowLabel = label;
+
+        UIPanGestureRecognizer *pan = [[UIPanGestureRecognizer alloc]
+            initWithTarget:self action:@selector(onFPSWindowPan:)];
+        [pill addGestureRecognizer:pan];
+        pill.userInteractionEnabled = YES;
+        self.fpsWindow = window;
+    }
+    self.fpsWindow.hidden = NO;
+    [self updateFPSWindowWithMetrics:self.latestFPSMetrics ?: [self fpsMetrics]];
 }
 
-- (void)startSilentKeepAlive {
-    if (self.silentPlayer && self.silentPlayer.isPlaying) return;
-    NSString *www = [[NSBundle mainBundle] pathForResource:@"www" ofType:nil];
-    NSString *path = [www stringByAppendingPathComponent:@"assets/activation.m4a"];
-    self.silentPlayer = [[AVAudioPlayer alloc] initWithContentsOfURL:[NSURL fileURLWithPath:path] error:nil];
-    self.silentPlayer.volume = 0.0;
-    self.silentPlayer.numberOfLoops = -1;
-    [self.silentPlayer prepareToPlay];
-    [self.silentPlayer play];
+- (void)onFPSWindowPan:(UIPanGestureRecognizer *)gesture {
+    CGPoint move = [gesture translationInView:self.fpsWindow];
+    CGRect frame = self.fpsWindow.frame;
+    frame.origin.x += move.x;
+    frame.origin.y += move.y;
+    CGRect screen = [UIScreen mainScreen].bounds;
+    frame.origin.x = MAX(0, MIN(frame.origin.x, screen.size.width - frame.size.width));
+    frame.origin.y = MAX(0, MIN(frame.origin.y, screen.size.height - frame.size.height));
+    self.fpsWindow.frame = frame;
+    [gesture setTranslation:CGPointZero inView:self.fpsWindow];
 }
+
+- (void)updateFPSWindowWithMetrics:(NSDictionary *)metrics {
+    if (!self.fpsWindowLabel || !metrics) return;
+    NSMutableArray<NSString *> *parts = [NSMutableArray array];
+    for (NSString *key in [self currentOverlaySelection]) {
+        if ([key isEqualToString:@"fps"])
+            [parts addObject:[NSString stringWithFormat:@"%ld FPS", (long)lround([metrics[@"fps"] doubleValue])]];
+        else if ([key isEqualToString:@"cpu"])
+            [parts addObject:[NSString stringWithFormat:@"CPU %.0f%%", [metrics[@"cpuPercent"] doubleValue]]];
+        else if ([key isEqualToString:@"ram"])
+            [parts addObject:[NSString stringWithFormat:@"RAM %.0f%%", [metrics[@"ramPercent"] doubleValue]]];
+        else if ([key isEqualToString:@"temp"])
+            [parts addObject:[NSString stringWithFormat:@"%.0f\u00B0C", [metrics[@"temperatureEstimateC"] doubleValue]]];
+    }
+    if (parts.count == 0)
+        [parts addObject:[NSString stringWithFormat:@"%ld FPS", (long)lround([metrics[@"fps"] doubleValue])]];
+    self.fpsWindowLabel.text = [parts componentsJoinedByString:@"  "];
+    self.fpsWindowLabel.font = [UIFont boldSystemFontOfSize:(parts.count > 1 ? 13 : 20)];
+    double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
+    double fps = [metrics[@"fps"] doubleValue];
+    self.fpsWindowLabel.textColor = fps >= cap * 0.92
+        ? [UIColor colorWithRed:0.29 green:0.87 blue:0.50 alpha:1]
+        : (fps >= cap * 0.60 ? [UIColor colorWithRed:0.98 green:0.80 blue:0.08 alpha:1]
+                             : [UIColor colorWithRed:0.97 green:0.44 blue:0.44 alpha:1]);
+}
+
 - (void)activeFPS:(NSString *)variant openGame:(BOOL)openGame {
-    // The floating FPS panel is now provided by the SpringBoard tweak's
-    // fixed-size UIWindow. Do not start AVPictureInPicture: iOS owns and
-    // resizes PiP when another app becomes active.
+    // Prompt change: ACTIVE shows the app's own small FPS window first,
+    // then enters Free Fire (Normal or MAX, whichever is installed).
+    // No picture-in-picture is created anywhere in this source.
     self.pendingGameVariant = variant ?: @"";
-    self.pipShouldOpenGame = NO;
-    self.pipOpenedGame = NO;
+    [self startFPSMetrics];
+    [self showFPSWindow];
     if (openGame) {
-        [self openFreeFireVariant:self.pendingGameVariant];
-    }
-}
-
-
-- (void)applyPiPWindowSize {
-    // Force the smallest rectangle: documented video-call PiP size hint
-    // (preferredContentSize) + best-effort private KVC size keys.
-    // Every private key is guarded (respondsToSelector + @try) so an
-    // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(180, 90); // window request; visible pill inside is 140x60, rest transparent alpha 0
-    if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
-        self.pipView.frame = CGRectMake(8, 44, small.width, small.height);
-        self.pipLayer.frame = self.pipView.bounds;
-    }
-    if (self.pipCallVC) {
-        self.pipCallVC.preferredContentSize = small;
-        self.pipContentView.frame = self.pipCallVC.view.bounds;
-        self.pipContentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    }
-    if (!self.pipController) return;
-    NSValue *sizeValue = [NSValue valueWithCGSize:small];
-    NSArray<NSString *> *sizeKeys = @[@"preferredContentSize", @"contentSize",
-        @"windowSize", @"pictureInPictureWindowSize", @"preferredSize",
-        @"minimumSize", @"maximumSize", @"minSize", @"maxSize"];
-    for (NSString *key in sizeKeys) {
-        NSString *setter = [NSString stringWithFormat:@"set%@%@:",
-            [[key substringToIndex:1] uppercaseString], [key substringFromIndex:1]];
-        if ([self.pipController respondsToSelector:NSSelectorFromString(setter)]) {
-            @try { [self.pipController setValue:sizeValue forKey:key]; } @catch (NSException *e) {}
-        }
-    }
-    // Private PiP view controller, if exposed, gets the same size hint.
-    for (NSString *key in @[@"viewController", @"pictureInPictureViewController", @"contentViewController"]) {
-        @try {
-            id vc = [self.pipController valueForKey:key];
-            if ([vc respondsToSelector:@selector(setPreferredContentSize:)]) {
-                [vc setPreferredContentSize:small];
-            }
-        } @catch (NSException *e) {}
-    }
-}
-
-- (void)applyPiPControlsStyle {
-    if (!self.pipController) return;
-    [self applyPiPWindowSize];
-    if (@available(iOS 14.0, *)) self.pipController.requiresLinearPlayback = YES;
-    // Private KVC: controlsStyle 1 hides playback/seek/progress,
-    // 2 hides all system controls incl. close/restore (iOS 16+).
-    // Best-effort for sideloaded app; wrapped so unknown keys never crash.
-    @try {
-        [self.pipController setValue:@2 forKey:@"controlsStyle"];
-        id v = nil;
-        @try { v = [self.pipController valueForKey:@"controlsStyle"]; } @catch (NSException *e) {}
-        if (!v || [v intValue] != 2) {
-            [self.pipController setValue:@1 forKey:@"controlsStyle"];
-        }
-    } @catch (NSException *e) {
-        @try { [self.pipController setValue:@1 forKey:@"controlsStyle"]; } @catch (NSException *e2) {}
-    }
-}
-
-- (void)tryStartPiP {
-    if (!self.pipController || self.pipController.isPictureInPictureActive) return;
-    [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-    [self applyPiPControlsStyle];
-    if (self.pipController.isPictureInPicturePossible) {
-        [self.pipController startPictureInPicture];
-        return;
-    }
-    if (++self.pipStartAttempts < 20) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self tryStartPiP]; });
-    }
-}
-
-- (void)openGameAfterPiP {
-    if (!self.pipShouldOpenGame || self.pipOpenedGame) return;
-    self.pipOpenedGame = YES;
-    [self openFreeFireVariant:self.pendingGameVariant ?: @""];
-}
-
-- (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 180, 90); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
-    // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 180, 90)];
-    self.pipView.backgroundColor = [UIColor clearColor];
-    self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
-    self.pipLayer.frame = self.pipView.bounds;
-    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
-    self.pipLayer.cornerRadius = 0;
-    self.pipLayer.masksToBounds = NO;
-    self.pipLayer.videoGravity = AVLayerVideoGravityResize;
-    self.pipLayer.opaque = NO; // transparent alpha around the small pill
-    self.pipLayer.backgroundColor = [UIColor clearColor].CGColor;
-    CMTimebaseRef tb = NULL;
-    CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb);
-    if (tb) {
-        CMTimebaseSetTime(tb, CMClockGetTime(CMClockGetHostTimeClock()));
-        CMTimebaseSetRate(tb, 1.0);
-        self.pipLayer.controlTimebase = tb;
-        CFRelease(tb);
-    }
-    [self.pipView.layer addSublayer:self.pipLayer];
-    [self.view addSubview:self.pipView];
-    [self.view bringSubviewToFront:self.pipView];
-    // Video-call PiP content source (iOS 15+): the ONLY PiP route with a
-    // documented size hint. preferredContentSize 180x90 asks the system
-    // for a very small rectangle instead of the tall playback window,
-    // and video-call PiP has no AO VIVO / playback controls.
-    self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(180, 90);
-    self.pipCallVC.view.backgroundColor = [UIColor clearColor]; self.pipCallVC.view.opaque = NO;
-    self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
-    self.pipContentView.backgroundColor = [UIColor clearColor]; self.pipContentView.opaque = NO;
-    self.pipContentView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    [self.pipCallVC.view addSubview:self.pipContentView];
-    self.pipContentView.translatesAutoresizingMaskIntoConstraints = NO;
-    [NSLayoutConstraint activateConstraints:@[
-        [self.pipContentView.leadingAnchor constraintEqualToAnchor:self.pipCallVC.view.leadingAnchor],
-        [self.pipContentView.trailingAnchor constraintEqualToAnchor:self.pipCallVC.view.trailingAnchor],
-        [self.pipContentView.topAnchor constraintEqualToAnchor:self.pipCallVC.view.topAnchor],
-        [self.pipContentView.bottomAnchor constraintEqualToAnchor:self.pipCallVC.view.bottomAnchor]
-    ]];
-    AVPictureInPictureControllerContentSource *source =
-        [[AVPictureInPictureControllerContentSource alloc] initWithActiveVideoCallSourceView:self.pipView contentViewController:self.pipCallVC];
-    self.pipController = [[AVPictureInPictureController alloc] initWithContentSource:source];
-    self.pipController.delegate = self;
-    self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES;
-    [self applyPiPControlsStyle];
-}
-
-- (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
-    if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
-    self.latestFPSMetrics = metrics;
-    const int W = 360, H = 180; // 180x90pt window @2x; pill drawn 280x120px = 140x60pt centred, rest alpha 0
-    CVPixelBufferRef pixelBuffer = NULL;
-    // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
-    // heap pixel buffer shows as black in the PiP window.
-    NSDictionary *attrs = @{(id)kCVPixelBufferCGImageCompatibilityKey: @YES,
-                            (id)kCVPixelBufferCGBitmapContextCompatibilityKey: @YES,
-                            (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
-                            (id)kCVPixelBufferMetalCompatibilityKey: @YES};
-    if (CVPixelBufferCreate(kCFAllocatorDefault, W, H, kCVPixelFormatType_32BGRA,
-                            (__bridge CFDictionaryRef)attrs, &pixelBuffer) != kCVReturnSuccess) return NULL;
-    CVPixelBufferLockBaseAddress(pixelBuffer, 0);
-    void *base = CVPixelBufferGetBaseAddress(pixelBuffer);
-    size_t bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer);
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef ctx = CGBitmapContextCreate(base, W, H, 8, bytesPerRow, space,
-                                             kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
-    if (ctx) {
-        memset(base, 0, bytesPerRow * H); // fully transparent alpha 0 everywhere
-        CGContextClearRect(ctx, CGRectMake(0, 0, W, H));
-        double fps = [metrics[@"fps"] doubleValue]; // live device FPS from CADisplayLink
-        double cpu = [metrics[@"cpuPercent"] doubleValue];
-        double ram = [metrics[@"ramPercent"] doubleValue];
-        double temp = [metrics[@"temperatureEstimateC"] doubleValue];
-        UIColor *green = [UIColor colorWithRed:0.2 green:1 blue:0.45 alpha:1];
-        UIColor *yellow = [UIColor colorWithRed:1 green:0.85 blue:0.2 alpha:1];
-        UIColor *red = [UIColor colorWithRed:1 green:0.25 blue:0.3 alpha:1];
-        UIColor *white = [UIColor whiteColor];
-        NSArray<NSString *> *selection = [self currentOverlaySelection];
-
-        // One entry per selected metric: @[value, label, colour].
-        NSMutableArray<NSArray *> *entries = [NSMutableArray array];
-        for (NSString *key in selection) {
-            if ([key isEqualToString:@"fps"]) {
-                double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
-                UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
-                [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
-            } else if ([key isEqualToString:@"cpu"]) {
-                UIColor *c = cpu < 60 ? green : cpu < 85 ? yellow : red;
-                [entries addObject:@[[NSString stringWithFormat:@"%d%%", (int)round(cpu)], @"CPU", c]];
-            } else if ([key isEqualToString:@"ram"]) {
-                UIColor *c = ram < 70 ? green : ram < 90 ? yellow : red;
-                [entries addObject:@[[NSString stringWithFormat:@"%d%%", (int)round(ram)], @"RAM", c]];
-            } else if ([key isEqualToString:@"temp"]) {
-                UIColor *c = temp < 40 ? green : temp < 45 ? yellow : red;
-                [entries addObject:@[[NSString stringWithFormat:@"%d\u00B0C", (int)round(temp)], @"TEMP", c]];
-            }
-        }
-        if (entries.count == 0) {
-            double cap = [metrics[@"maxFps"] doubleValue]; if (cap < 30) cap = 60;
-            UIColor *c = fps >= cap*0.92 ? green : fps >= cap*0.6 ? yellow : red;
-            [entries addObject:@[[NSString stringWithFormat:@"%d", (int)round(fps)], @"FPS", c]];
-        }
-        self.previousOverlayFPS = fps;
-
-
-        UIGraphicsPushContext(ctx);
-        // Flip: bitmap context origin is bottom-left.
-        CGContextTranslateCTM(ctx, 0, H);
-        CGContextScaleCTM(ctx, 1, -1);
-        // Small square-ish rectangle: Yuta logo as moving translucent background
-        CGRect pillRect = CGRectMake((W-280)/2.0, (H-120)/2.0, 280, 120); // small pill centred in large transparent window
-        CGFloat radius = pillRect.size.height / 2.0; // full pill
-        UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
-        [[UIColor blackColor] setFill]; [pill fill]; // pill background black, Yuta moves over it
-        static UIImage *yutaImg = nil;
-        static dispatch_once_t yutaOnce;
-        dispatch_once(&yutaOnce, ^{
-            NSArray *parts = @[
-            @"/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAwICQsJCAwLCgsODQwOEh4UEhEREiUbHBYeLCcuLisnKyoxN0Y7MTRCNCorPVM+QkhK"
-            @"Tk9OLztWXFVMW0ZNTkv/2wBDAQ0ODhIQEiQUFCRLMisyS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tL"
-            @"S0tLS0tLS0v/wAARCAEEAQQDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUF"
-            @"BAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVW"
-            @"V1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi"
-            @"4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAEC"
-            @"AxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVm"
-            @"Z2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq"
-            @"8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD1WkIB60tFAGJ4puU0zRbq7yA6rtT3Y8CvIYSQOerdT612vxR1EPLa6ah+7++k57nhR/Ou"
-            @"IztxzxXfQjaF+5aWg+RgB71ABzSs240qg4zXQOw4YFITxjAxnNMYkUZLA9AQPXFJjK1zluBxmqqlYySSM1azuy35VRlXJ6AckZ7m"
-            @"smhEsQmuriOGEZkkYKoHGSafdgRytCrB/LO0t/eI6mo7cENlflI5B71feG61a4eSOAySBRu8tPwycdzRbqIz1iZgWCnaMZOOBS8n"
-            @"gmtO/X7Jbrp6Y3K2+cju/p+HT6k1nquT2ppCECZFKI6njTjFPZRV2AgUbDn+lBYE9Pxp7Lk4pAEQMWAZscA1LQhgGT/jTmlkMKwl"
-            @"yYgxYJ2DHAJ/QUwNuHTGKXg9azYBFFJK4WFS7k8KBkk1VvgRO25gWJ+Yjpmr00scaQ/ZDNHJ5RWclurEnOMdiMVnz4IUjpSGMjU9"
-            @"CCA65Ge9RFakRirqyjBFBwSTilYCPGafCxUkHOKMUY4osB083hO5g8L/ANtyOuN6/ulIJVDxuPockcVz2dr8HBB4NT6dqVxYJPHG"
-            @"xMM8bJLET8rgjuPUdRVQbjgnmhXW4InHrVuODdpk0/8AcmRPzVv8KqR1qWgZ9H1CPsHhk/Ur/wCzVZaG6Xp+oXTCSxtppMMBuRTg"
-            @"Hrya9iQsUUyAByo3D0PevJNN1DUraMadp8zxtNOOYzyx6Dn0r1iFWjijR5DI6KFZz1Y45NZVrhIfjPaijIorAg6GkYhVLE4AGSaW"
-            @"sbxhdtY+G76VDhzHsU+7HH9aiKu0iUeTa1qB1TWrq7Jyskh2eyjgfoKpSHHFNjHJI7U1uTk166VtDaw5BuNWMM2AMnHTFV0O05qR"
-            @"XZYwc80MdiWe3khjR3XCyDKn1FUZ24bbgZq5IxaPJPA7Gqbkb1wc8c4qGIQDavAOagW3muphHbRtI5zhQOT3rX0bS7zVb4Q2cKSd"
-            @"mZxlUB7/AFrc1TwVc6Cbe5WQ3AJ6r8u1+2fbrUc0b8vUWhyFvEwY7+GzjBFbGkai+lSTugz5sZUDHQ/wmuvm8PS6rZR3U9qVvQVF"
-            @"yiEAyoekg/2sdfpVSXwdcxa3b2vll7R3GJR029Tn04pKpBqzJujmP7Fumnt4uGluIvPYH+BOfmY9uOaqS2jLKyc4UnqMfpXsJ8OL"
-            @"NLO8rhfPmDSbR96JcbI89hgAmpYvCmkp5xe285p23O0rEkn29KyWIXUVzxdFKnp0qRkHXrXsTeEdCKn/AIlsR/Fv8a5rV/CdpDOU"
-            @"tUme4cZS3gU7EHqzHNXGvGWgXPO5EOCelVSOK6XVPDtxZIXndC+ceUjBmH1AziqEGg6ldjNtp9zIvqsZxWl1a9wMlH8pt2wMCCMM"
-            @"OKduHUdK3k8F67Om+S0aCJRy0zBQo+nX9KS+8I6lY2T3awvLBGMyt5ZQKPUbsMfyrNyj3Ax7a2F3cxwCQI0nALDjPpVOSdRAscak"
-            @"FgDMGwQzAnGO44NWLS4FveQu/SORWz7A1a0/TIb3xFLYTSPGheTaVHXGSKT0AxDyxwMZPQdqXr0rRuLf7N51lOgW5gkI3d2XoR/I"
-            @"j6mqJQL1PXpj+tNagMXg8U4AbSCOc8HNKq/Wn7COCOfenYCPBOAScDp7VIqkgCnrCxXfg7QcE9hT1GO1OxSQJHjr1rX0pN1lqYHG"
-            @"bcH8pFrNUZ6A9Kv2Vz9nSUYADqFI9s5/oKqxokbfgbTWl1V7qRdyWyfKf9s8D9M16AAa57wQWk0iSZ+DLMcY9AAP8a6GuWq7yZnL"
-            @"cM4opKKzJOirifijfiLS4LFT81xJub/dX/65FdtXkXjm9/tHxFOEbMduBEvtjr+uavDx5p+g4K7OeiT5MDqTUqwZIA5zxW0mjR23"
-            @"hwajcEiS4lEcKnsvdv0rNDBW4PQ8GvRi09jUrvBtdl/unFOlhEcQJ6VM+0nNQ3sn7juapoCjNc5UKBTI0Z/mxUGAzAA+taWmQyXL"
-            @"xwxjLuwUVlvuI9R+G0EEfh1WjiZZDI3mSMPvn29h0/A11bKGGGAI9CKoaDbpaaVBBGMJGMCtCvLm7ybMXuJtGc4GfWiloqRBRRRQ"
-            @"AUlLRQAgAGcADNLRRQAVDdRLNbSxuu5HQqwPcEVNSEZBFAHztrmntpmq3Fm2T5bYUn+Jex/KnaJPImt2l0TkidQTnk54rrPiXphL"
-            @"R36L/qz5cv0/hP55H4iuJtMreWrk/wDLRSP++q7k+aJR0/j6y2XcF8B80oKOfVh0/T+VcvHGHPzHANej+L7P7VotxtGWhYSL+B5/"
-            @"QmvO4wcjjmnSd0LcXyNq53Z5pUjLYNTpGpB3GnhQBgVu49SoroQFSvy5ODSIuegOM9auPAwKng5GRg0LaseAMDqOamxqkNhi3ZO0"
-            @"evfipJoMLkA59qtxQhR0qRo8oQw4q7GiR2ngyPZ4dtvcuf8Ax41uYrO8MR+XoVov+yf5mtPFefL4mc73GkUU/FFIRpandrYadc3T"
-            @"9IY2f8hXl/hHw7Prt59rnJFoHJlfu7ddo/Ouz8fTsdKg0+NS0moXCQhV6kZyf5CtnRdNi0jTILKHlYlwWPVj3P504T9nDTdgnZGP"
-            @"4z0I6lo6i3kEP2JWkVAOGAHT9K8ge6I6H8c19BSoJInQjIZSD+NfPthYNqGtRWBJTdIUYgcqBnP6A1rQqNRaY4PQ0PDlq+sarDah"
-            @"wEZsuc87RycepxmrHimyi068+wwuWKrlnLAhs8gj04xx61b8LR20ejWl3beZ9sfUfs0jHjaHjYLj/vrP1rA8S6gLzxBfzRH92Ziq"
-            @"f7q8D+VaxqNz8ir6k2m2AmtdSkMTkQxDa5HCtvXqfpmtbwJErarMSP8AUws4PvkD+tS3dgdK8Gw3MlzufVCriPurcnOe428EeuKT"
-            @"wFk6hdIOrwgf+PChyvBtBfQ9ZsF2WcQP93NWKbGuxFUfwgCnV5zMQqBruFbtLUyATuhdU7kCnXM8drbyTzMFjjUsxPYCvKrnxBcS"
-            @"6z/ai5Vw+Yweyj+H8v51rSpOpcaVz1qiq2nXsWo2UN1AcpKuR7eo/CrNZbCCiiigAooooAKKKKAOM8XweZY6jHjO6Fz+QzXkiJ+9"
-            @"08dM4/8ARhr2vXkDSyIRkOhGPqK8gtYd2paVCACTs/8AQya6qXwlI9MnjE8ckT9JAVP415hLCYWIYc7ip+o616k33s1yGr2S/bNU"
-            @"gA3bVW6QAc/7X8z+VVSeo4nPIhYZ4FWI8qsisgJdQORjbyD/AEpkEiAgFTtq/FGkm5ixORx9a7EjdIht4SSMnOO1XEgBIOKskwpp"
-            @"kA8oife2XHA29hWxo+jb/Knu/uvykI6t9fak2oq7HdJGQLR1AYqQGGRkdRTDGd6jHUgV02s7Z5IjCvyIDHuHQn0H0rHSE/aoxjrI"
-            @"v86lSvG491c7SzgFtbiEdEZgPpk4qcCpJIyGb60zpXBucwhBopd1FAGjLaQTXEM8savLBny2P8OeuKnoorEgK8SjA0vxrqrOufJ+"
-            @"1EfijY/mK9tryHxBp7TfEyWzjXP2tkz7KyjcfyBrak9yolfyX0HTdSsixWRY7W9hJ9SMHH4t+lc9ommnUtShhbcImdRIw7AnFdt8"
-            @"XZLYXVjHFtFykZ8zBx8hPyjH1BqHwvp4tfD1neDDPeX6ZI/hVSQB+eTWyl7t+5fS5hahFeHSLNJX32ttJLDH/sODkg/oRWp8O5I4"
-            @"deY3EiRp5XJdsDqDVzVIEjtvEtmudsU8N4n/AAIYP86Z4HKadrCXl0pS0e0O+Z1+RGz3Pbp+tW5Xgx9D0g63panB1G0B95l/xo/t"
-            @"vS8gf2jaZPQecv8AjXNal4y8NIAvnzXGOogQ8/icfzrmdQ8TaPMxa28PCRu0lw5P6c/zrnjSb6MhROj8f6jcXNrHZ6fHJNA3zzSx"
-            @"KWUjsuRx7/lXn0m9Mb0ZPqCK17bxZewqiRLIsa9EjkZVA9AB2rUi8X3joUkUhW4/ex7x+ua6YKVNWSB6Enw614QXjaXO/wC7n+aH"
-            @"PZ+4/H+lek157b3kEzRSzabFIyEENAFU59emc/jWtaeI3icq0rzqc4SVArj23Dj9K56sHKV0iDrKKyG8SabHAs0s4WMkAkfNtPvj"
-            @"OPxq1aatp95j7NewSk9lkGfyrFxkugF2iiipAKKy9d8QadoNuJdQnCbvuRqMu/0FcvdeLNR1KHdptqiRuMqjFmc/UgbV+m6qUGx2"
-            @"Zs6xLG158jbuxx2NebaRBu8WwxqgYQRhiT/Dhc/zNdBfWutzhBDNZIGUFgyHIb9a5+w8P6jczT3DSgHeY96ylC+DgkHB44roilFN"
-            @"XKSO7CNxwax79BD4i0+UjKXCNBIPX/OazI9Buozy903+7fkf+yUahp+oQLFOhuAyuu1pLhZMHoO3vVQir7lJGFfWjWV9NbnpG5Az"
-            @"3Hb9KdDJImMGtHWbO++2Ca+QFnGA4AUNge1QQQAkZ5+ldkNVc2ijZhbPhcAjlrk/oBXSIpkjtrWI7N0KmWTuE6YHuawJY/L0y0hG"
-            @"P43x9TgfyrordEhnlkVchAsCgd26n+n5VjU0X3iloRSSiTTUZEGYJdgU985FUntmttSSGQBjHKoJA4PIq9JaLe6sLRH2oI/NKqOh"
-            @"6D+QqhreqRpqUZDL5kpjOOy9Ac/iDUp9EEWd3JEHB9aqy2zL0q/SHGOelcCbRzXMC5uobaTZLIEYjOCaK4TxHfx6jq88wkIQHYgA"
-            @"/hFFejHDJpNs1UT1uiiivNMQrjtTtobHx5Hq8vyQx6bJJK/upA/k1djXEeN0n1/UoPD2nFVlKeZdzHpFFkEKfqQDj2FVDcaPLtZ1"
-            @"GfXNYuNQmBBlfIH91R0X8BXeeB9Rtri6u9KgIEVwi3UCdo5ABvQfjUvjfw/aaD4RtI7KIEQXA3u3JcspBY/jiuTsdTFpBpWqBWju"
-            @"LCUQgonyypkkhj2YBse4ro0nHQvdHS6hI9t4mvQmQ1xpr8epUE/+y1oeGVu9e0m+a/xJDqEPlfKcHzEGPwJGD+FRePZYotT0XULd"
-            @"A6zxyLleN4IGP/QjS+AoZJ9FnsvPaMTBpIWHVHU4JH0Ow0N3hcL6GJpfhnQtTkVPtmo2khGCs8Hy5/38Yro7bwPDE7Rwa5KXUZ2f"
-            @"KSB9M1zNvbXzXV5e3NqkgScrcQk8b/4hjsD1Hbn0rQ1tGmtrXWNLaQXFvH5cybSC0Y6HB9M4IqnzN6Mbv3NeXwpcK2PNaQj+J4uD"
-            @"+IJ/lUf/AAimodlgx2If/wCtXNXfiBpESaxvb+1uOA0QlLRn3GTx9Oa6C08btZ2axFp764xjdOgTn8KfJVtoJxYlx4e1C1RnaAOo"
-            @"6+W24j8OtV4Zo5UEFyoA6LKOqfX1FacXj4R7WvdN2ueC0cg/r/jV66srDX7T7bpbqkv8QIwCfRh2PvUtzj8aJaa3OVvrRoGltZ1A"
-            @"Y8EjuPY1B4a8Ky6vqLByyWMLfvJB1b/ZHv8AyrVstHutUvzauJIvJI81yPuD0HrntXf2dpDY2yW9ugSNBgD+tOdVxVluK9iSGJII"
-            @"UiiULGihVA7AUSNsQnjPbNPrJ1S958qM9OprkSuxHKtpENrNNqes3C3t8SS0jf6uJewVTRbtc3Tee7NBEf8AVREckerf4VPqESvK"
-            @"k1w4MMXKxngM/qfpWfdz6heon9jnPXzJQg2n2Vm6/lXSlc03NDyLljjz2HsEWq5i+yKqf2giBeAsmz/61InhK7u7bzb7X7sKeqLE"
-            @"w59Md6Yfh2s8qLDJNDDjLyzkFm+ijp+JoTh1YaCHUirlVvdNc+hJB/Qmq9zqySwPFLPasSRtWIOTkEHuMV0kHgPRbaEBvOO0ZZzJ"
-            @"jPvWTe6do1pJ+6jPlf8ATQ7mlx6ei+/erg4Selyo8r2KOrahFqFt+7ik2xSYLMMDPpWXbgBeMc859q3W063uNOmmhiEPBKgE4zn0"
-            @"PSsVwWi2p1Bxgd666VrWRrEuXt0qhNi7jGsaIB3PU/zrprMlIt0p+WAEs3q55Y/h0/OuUs7X7Rc29sWKszZJA6e9dDrs0dhockSc"
-            @"bwIox3Pr+mazqrVRRMuxkaXqE9zr8dzllUShpSp+7GSBz7cioPGli9j4jU8+VMQ8ftzyPzrZ8Caal3Zak0nSUCAH04yT+o/KtHxt"
-            @"pkt74cWcqDeWYEhI9P4v8fwrKVRKrb5EOXvHVVleJr77DpMpVgskv7tMnHJ/+tV+ynS5s4Z42DpIgYMO+RXnvjzWPO1xLFMNDapl"
-            @"/wDfPP6DFc1GHNOzIgrsgSxUqC4yfoKKzW1JiflbH1or0rs6Lo9iooqObzcAxbSR1VuAfx7V45yFHX9Xh0TTZLuYbmHyxRjrI56K"
-            @"PrVPwlpEun2kt3fHdqV+3nXLehPRB7AcVLForXGppqOqSieaH/j3hUfuoPcZ6t7n8hWzVXsrIZznxChE3hDUOMlFVx+DA143bvML"
-            @"G7hBzA5VmGejZ4OPXqPxr3TxPEJ/Dupxnvayf+gk14Erccnn0rak9Bo3r7Ubk6Ppmn3a4ls3DRHPJjcArXWfDK4Q3Vxau/zxGRkU"
-            @"9RkgN/JfyrzW5uHkdJGJMigAE+gGB/IVreD9Xex8TWc7vkSzASH/AHjg/wA60krxaK6Hq+q2a2OpyXoAFrfIIrnI4WQfcc/X7p+o"
-            @"rlLdy832y0uFV3GwhmISUdhn+Fh6H8Miu/12VYNFvpXVXEcDttYcHA4zXjCas0NxM9qAkU+C6EZAPcD2zU0VzJhHU0tYW1lTzBbN"
-            @"FdByJABg59wOPxGPpS2Zsii+bbMz/wB5plxn6ZrKnvTMVYuTj1OD+dN+0SAcsdvtniuxR0saWOmEOnzMEdUUtwo8wEj/AL5X+tNi"
-            @"kk0yUSWDSK69jwp+o5zWNZTtFIssZyRg561rvq8TK3mW2WPTaRVcnzLUV1PRtCi8uxRwUKTASjauCNwyRWlWZ4bmWfQ7N0BC7MYP"
-            @"bBx/StOvJl8TOV7hXKTE+a2fU11dclMf3z/7xqoAiG5gS4X541l28hHPyk+9CadqFxdboJikQG4Kk+B9MY/H8qkXripJB85CnGOh"
-            @"xmtU2i0yx5Ot8AzNHgYJB3Z/Q09JNStwd90JXHUPgD/0GnWYNw6RXEcco5wTkEVoHSLInJt198knNQ5JP3guluc9dapfXCtHtjkO"
-            @"RjYOB749vf8AKqEWnSG6M87eZLIeAy7mNdh/ZNorbo4gpxjgnA/CpRDFaxllUZ9T1NaKtFK0UVzpbHH60l1L5VjbqVdxuY+w/pXN"
-            @"yREqSWwR6e1d4VPmS3kqDzSNoGeg7CuGZSsrKW+XccnHFddCV1Y0gy7o5itLmK6uWx+5Zx6nsP60ais2pWM2pzECFHWKJPTPJpbW"
-            @"EeINWjt4RsjRNvH8KL/n9a29f046d4KSA4DxOryEf3ief51M5pTS6sluz8y38P026AWx9+Zz9eg/pXSOodSrAFSMEHuKwvA2f+EZ"
-            @"tcjBJf8A9CNb9efU+NmEtzPkNroOlSy/ct4ELkE/pXjDTSXtxNdTn95O5kb8TXY/EnWxcTx6NbvlUIe4IPfsv9fyrj3ZI0yBjArs"
-            @"oQtG73ZrBaFeZyr4BAxRSLavKN/XPeiuvk8jbkZ7/RRRXinGFFFFAFbU4xLpt3G3R4XU/ipr52soZL27htrdS0szrGgHcmvoHxDf"
-            @"R6bod9dSn5Y4W/EkYA/MivNvhHoBnvZNZnX91b5jgz3cjk/gP51rB8sWylschrVl9kvLyFCSltOYt3rgkf0qraxCW2uCHVHiAdc9"
-            @"Tzggfnn8K67x/aaXpTXdta3UlzfXlwJpVOMRDJOM+uTXGWuzzk8w4QsA/sD1roi7q4z2TWtY+3fDKS/B+ee2VW/3iQrfrmvJYGaQ"
-            @"rEis8hwFVBkn8K7/AMGaedW0XUfC97PJCbS5WQ7OrJnOBntkZz713Wi+HdM0OMLYWqI3eQ/M5/E1lGoqd0JOx5tofw+1TUcSXv8A"
-            @"oMB5+cZcj/d7fjXbReAdFSy+zlJXc/8ALYyfPn+X6V1FFRKtN9Q5mebah4Cu7JXayf7XGRwPuuPw6GuYlRoWMM4kjkU4KsuMfWvc"
-            @"KpajpVlqabby3SXHRiPmH0PWtoYqS0lqWqjW5kfD+bzfDka55ikdD+ef610lZuh6PFosE0FvI7RPIZFDdV4Ax79K0q5ptOTaM5O7"
-            @"CuRlH76T/eP8666uYnTMzgf3jVU+o0VwM9qmjUk5bpSxxYOalxitUikT2Bxdx/WtysGy4uov96t6sqm5MtxKzb+cu2xfuirN3PtG"
-            @"xTyep9Kz2GAcUQXUEZ+qXAgteTyxwOf1rkbtWR+m1ScitzWm8y8RNxKRLlx+p/oPxrK1eaKbU5EU7YoQI1yMdPvH8816NFWNYnV+"
-            @"BrMR2Et4yjzLiQ4IGOBx/PNaXie0N7oN7Coy3lllA9V5H8qsaRClvplrFGwZVjHI6E96tnmvOnNubkZN63MbwchTw3Y56shb8yTU"
-            @"/iLWItD0uS7lySPljHq56Cr8EMdvCkUShI0GFUdAK4/4n3ONKtrMY/0iXcxPYLz/ADIpwXtKlu4L3pHnieZNLJdztukmYsxPck0y"
-            @"clnCKeBU8zJCgx0I4zVKOTdMp4PPNeolZm/U1oIykYCsAOuCKKQToB0zmiq9ojX2iPa6KKK8Q4Qooprhih2EBscEjIzQBwXj+e41"
-            @"3VLTwxppy7ES3TDog7Z+nX8qvX1y2mQW3hfw0oN75YDydRbp3dv9o9akuFTRJpLLR1+1a7qBMks0nO0H+N/RR2FUlvLTw6kmn6bv"
-            @"1DVZjuupl5JY/wB5ug+larVWKH3HhjRLHTxbyZubpFdmduTJIy43MfbsK8dYlEMZVcqxye5r1mKC6eQy3cynPSJB8o+p71k+J9Bg"
-            @"u7J54IlSeFSw2jG8Dkg1pB23Ah0DVktNa0fVmlUfaoI7W6Xdj1QN+BRSfrXrleJnRhtuo4ok+WOSeIjHKYVh19PmHH616b4K1oa3"
-            @"oMErN/pEQ8qYHqGHf8Rg1FWOl0DRv0UUViSFFFFABRRRQAVz8oHnSf7xroK5+5wJ3Hfca1plIZnBpC3ak5pQtajuLuIxjP1FXxqE"
-            @"ixgMATjg96pBto9qYzjr1pNJ7i3LBmZzk1HNdRwxvLIQFQEmoDLheOtc14y1EwWkdqjfPMdzf7o/+v8AyqoR5pJDSuRm7+0XEjoe"
-            @"uZSR6rkgfnisaNLiRmm8tyEO92xkAE85qCxupy7QwgySS/IAO/Pb8q7HQrN7fS2S5TbJKTvU9hjFdspKCNNixa6udG3ziMiz3Dz4"
-            @"F5ERPR0/2TXZ280dxCk0Lh43G5WHQivPLGR7jTFfb51zYM0M0R/5aoOqn6rgj3FSaLqx8M38VvLKZtDvvntZz/yzz2P06EVx1Kal"
-            @"tuRJXPQ686+Jci/2tYqzcJCzYPTk/wD1q9EBBAIOQehFeVfEu5H/AAkRi4O23QfTkmow38S4obnL3TSPg44PJ9qW1iKwmRk6sME/"
-            @"rUrStsXleeCDVqcxpaLGpAx2rvexq9rlKRxu4Hb1oqBmyaKyuY8x9BUUUV5hI2RxGjO33VBJrj9H8aTawl1b29mpvw+IEByuw/xs"
-            @"ewHf9K7GuB06zubL4m3qWMca27xCSZTwAjAcj33f1q42s7jRmQz3k+o3tnZXUkHzZvbuQbZpT6KDyq+ntV6zigsofK0+2eUHkuOA"
-            @"x9Sx6/hmum8TeGYdaQTRN5F/EP3cwHX2b1Fc1p2ptPM9hfL5GownDoeA2O4rVe8rotaouwiUrmYIp9FOcU8gE4PIpVGRzww6inAZ"
-            @"9z6CkIwpreKO6gic7UltpoBnsAj/AOIqTwvM2miHW1fdBfIizxr0LDhiB/eBBOO4JxSeJ0MdnFcIpLQy9uuGBU/zFT/DTyNR8M3W"
-            @"nXS74xPjr0yoIx6HINW/guw6HoEciyxrJGwZGGVI6EU+uKs9Xm8Naz/ZWpZazk5huOg+v+I/Gu0BBGQciueUeUloWiiipERzO0a7"
-            @"kjMmOwIz+tNguY58hG+ZfvIwwy/UVNTPLTfv2jfjG7HOKAI7q7itIy8rADsO5rmnvTdXDusTBSfvHgV0VzYQ3GS2Qx75rFuYfs8p"
-            @"Q4OOmK2p2GiIOe9LvIOc000hNaDFeUmk3ZFMNIOnWkAk0ixRPLIdqRqWY+wrgNfW5uNSeS6KozRCQID9xewPv/jXaPjUNvObYNx6"
-            @"SEf0B/OuJ1u5a41e9EY3s8oiX6Dj+db0tGXEn8Lx41iAkcqpI/EHn+ddw7MycdTwKoWejw2dzHcIfmSBYtoHGQOWrR46+lRUmpO6"
-            @"Bu5g2l19i8Y3NqeEu0Vl/wB4L/8ArrQaxglmm0S7+W0vyZbOT/njN/Eo+vX86gvbO2vtYtGDbbmD945XrsHQH8f61Dd3Ml/rF3pr"
-            @"yhFjRXtyF+ZZRgjHfvRvqgOy8LW2oWWmCz1Paz27bI5FOd6dj/T8K8w+IEwl8W3uDkJsT8lFexWYmFpCLkqZ9g8wr0LY5x+NeG+J"
-            @"gV8Q6kCxY/aX5Pfmpw+s2yY73KU8hBXDY47mnySu4yx7VXuOSv8AOpDIuFLDpjIHGRXUxSZE8oU4P86Kq3Miy3DukexCcquc4Hpm"
-            @"ilYg+laKKK8sYVgzWzW/jO3vP+Wd3ZtAf99WDD9Cfyreqhq3yraTY/1VynPoG+X/ANmpoaL1eZeJ7IL4lltrt/s3nt5tldAYwxxl"
-            @"WPpnP0z6V6dWV4k0ODXtNe1lwsg5ikxyjev0q6U+WWo4uzON03VZvtB07Uk8m+j4y3ST6e9apPJPNcoj/aGbRNeP2a/tjstrxug9"
-            @"FY/3T2Na2k31wkzabqimO9h6E/8ALRfUHvXVOCeqLaJ9bi+1aNeQ9T5RIHuOf6Vn/DZZLWbV7Nv9YIop1HuOR/MVvAB8qejAg/Ss"
-            @"PQrhtN8ZyEhZBNaIvXsET/CpSbg0Lodvr2k2+v6X5bjJK74nHUHHGK5/whr0thcjQNYbbKnFtK3Rx2X6+n5V0OiajBLaJCW2SRkx"
-            @"7W9iQP0xWX418PpqVt50Y2zJyHHVT61lC3wT2I8jqagdLkk7JkX0zHn+tct4K8Ty3ch0jVTt1CEYVm/5agf1/nXY1nKLg7MRRZNT"
-            @"AJWe0Y9gYmH67jUUT6z5hWaGyCdnSRj+mK0jwOBms641iK2kMcsFyGHYR5/UUk2+gxZ49TZcRvBn6kf0rHuLe9jkYTyxA9RtQn9S"
-            @"a1P7diP3bW5P1QD+ZqhcXTXEhlZSueinsK1hzLdAURbzDl7uRvYIoH8qlwQACc+/rT2INRyOqIWZgqgZJPQVpuAhFYF5ey6ref2f"
-            @"Y5+zIf8ASZh0I/ug1Jc3curSG2tC0dueHkH3nHt7Vp2trFZ26wwIEQDoO59c02uXfcaAlbdAEXCIpwB2AFcb4TsTeX4vZhlUYyfV"
-            @"ieP6n8K3PFd+bDTSUGXmzGPbIOTUPh64tbPQIZZJo0wmZPmGQR7URuo6dSuh0BYAcmsO61l7u6+w6TiSX/lpPjKRD19zVUy33iIl"
-            @"Yd1ppueXI+eX6e1aEkth4fsQiqETPyovLyH+ppWt6i2JrO3h0a0keWVpHY7pJmHzSN2GP0ArH0V7i88eIAPKdpQWwc7VUAkZ+gwf"
-            @"xq/ax3l9KLy6jWADHkQk5Mfqx/2sdPSsjwyyp8Q4o4xtRbiRQB2AVqa2YJnsEsqQxtJK6oijLMxwAK8C1m4W51a9nQ7lkndlPqCT"
-            @"itvxv4un1m9ltLdylhC5UBT/AK0j+I+1cpuycdauhTcFd9RLQdK2cnkgdCaY56gHGKngFv8A8vAkPpsI/XNI8KsWaNv3bEhc9eOe"
-            @"grcT1KeKKshEx8yqT/v4op2FY+jqKKK8gArM8SMY9Du5QcGJBKD/ALpDf0rTrO8QNH/ZNxFJ/wAvK+Qo9Wf5R+pprcDQUhlDA5BG"
-            @"RS1DZxNBaQQu29o41Ut6kDGampAYfibwxZeIbfEw8q4Qfu51HI9j6ivOtY0bxPpsCQTW73cNu2YLmIb2jHoCOQPY17DRWsKsoabl"
-            @"KVjxvSPFc0NzHDqbKYy2GcrtZPqO4qfT5oZ9f017eYSmUSKQOucsAPyxXo+q6JYX4JubRHz/ABBQT+Vcne+AbYv52nu6FTkGF8Mp"
-            @"+h6V0wrwd+g+YsQ/LcXSEYw4bB7ZUf1BrTtdSliUxS/vYSMFW649jXKumuaVcySTA6lEVCsG+WUAZx9eprWsruO7gEqBlz1Vhyp9"
-            @"DiolG+oil4i0kXbi6092ju4DuifoT7Vv+DvFi6yhs71fJ1KEYdTwH9x/hVMsv94fWsXV9Ke4lW+05/Kv4uVZT9/2NOykuWQj0+op"
-            @"reKYfvY1b61yGk+OY0gjGs21xan7jTGMlQw65x/OustL61vYxJa3EUyEZBRwa5pQlHcRBPYWscLv5eMKf4jWDWlq97vPkRN8o+8R"
-            @"3rGkuY4m2E7pD0ReW/8ArVpBOwElxcxW0LSzOEReprm7k6hr0wREMFmDwG7+5rUkthO32rUCqxx8qrH5EH9TV+ygu9QQfYYhBb/8"
-            @"/M64GP8AZXqfqcCt1JQVxla3htdItQGkC54Lt1c+gH9BUepLrB0ye7tLVLWCJC5kuWw7Aei9vxrYsINPspjJbJPql4vDTnBVPoxw"
-            @"q/Qc1X+I10RpNvYo2x72YKf90cn9cVkpXkkB5zOdS8S3cUMcbTMi9BwF9WJ6Ct3SvCdrZ4kvStzOOcdUH+NdIbqEWqQ2kSxQY52j"
-            @"Bk9CfWsG41G7uZntrBAZs4Z+qwj3Pc+1aOcpaLRDuWNT1VLIpbwJ592/EcKdvr6Co9N0lxP9t1BvPvW+6P4YvZRU+maXFYKzZMtx"
-            @"JzJM/wB5j/QVeFZN20Qhy9R9a8ybUZLHXLy8hOJFklCn0Lbhn8M16bH99c9M15Ff83lwexlcgn/eNXT6iuNBwpz1+tPUZUkNnHUY"
-            @"qtu/GpI5Wj5ViM8Y9a6UwuWw42DIw3Q0smCm8gqWxjsMdMj8qriTjkfiOOaUyFgBgZzVXC4rD5jRUZzmii4rn0rRRRXkjCs28h+2"
-            @"6raxkZitP37e7nKoPw+Y/gK0qYiBWZgOWOSfWmtAH0UUUgCiiigAqGe2jnGSNr9nXhh+NTUUAY91FfRDElvHqMI7AhJR9M8H8xWR"
-            @"PpGl6nN+7kntLrsp/dTA+2fvD8xXX1FPbxXMZjnjSRD2YZq1NoDkl0XVLdtkN7BeY/gnQxSfmMg/lUM6PB/x/wBnJb+rsoZP++hk"
-            @"fniulm02VQBbyiSMdIpyTj/df7w/Wq66lJZN5N0jrk4AlPX/AHW6H+dXztjMAxWrodzqY2HIEuAR+dZzaJo8LiSOcWx9p1x+RroL"
-            @"2LR7iXfdaHbu3q0a5P6UkKaHD/q9DtV/7ZIf6VSmwMtLy1i/d/2tbSDoAxXP5rilgW8lZodK07zGY8zspSIe+Ty1bw1DT7dTIunw"
-            @"RBBndtVQv44qnceI76/wumRrBCetzIuc/wC6vf6nimpN7IEEWmWWk+Xc67c/br9j+6iC5GfRIx1+tX4tNudWlW41VnS26x2QOB7F"
-            @"8dfpzXOxa1HpNw62sLanqT/6yQje/wBC38I9hV+HxbdLIkd1HAruwUoFZWQnpkHqD6ihxm9R2Z018PJ06XylChE+UAYAxXn/AIkv"
-            @"W1rxTawYCx2kRZhnjOM5/wDQa7TxFffZdI3gZMzpGAP9ojP6ZrzrRoI9W1DUbqcMY2baAGxkE9D7YAp0Y6OTEi2xm1TEFmzRWSAK"
-            @"8/eTHZfb3rTtLWGzhENvGEQdh1J9TVnYIQI1VQoAwF6AUnvQ3cBpB6Ht2oApaTr7VAhy/eX615XZi3Ouol5t+zfaSJQzYyMmvUN3"
-            @"zZrhNT8KXTX140LxszEzRR95FJOQPcenvV02tbiKGt+H7jSkjmZd0EgyGBzsz2J+nesnG0lWHOfWtfTvEN/aQmzkVbq2wQYZRnA7"
-            @"4PUVnXUtszsYIGRWHCls7DkfmP8AGtlfqIhDH1pQ1M+vf3oqwJhKO4oqDFFAj6dorNGv6YWdUvEkMbbW8sFsH04HWkOrPPxYWNxO"
-            @"T/G6mJB9S3P5A15tmWadFQ2guPJH2sxmUkkiPO0e3PX61NSAKKKKACo5mdE3RpvI6rnBxUlFAFeO8idgjExuf4XGDVioZoBJ1VXX"
-            @"urDI/wDrVWltpYULWUjKR1jc5X9aegF+isRtVuY22uqZ7jB4qWLWQR+8j/75p8rA1qZNEs0TRuAVYYIIzVRNVtm6ll+oqwt3A/SR"
-            @"aVmBgXPhaSMFtMvTC3aKVd8R/DqPwqilvqMcohu9OkVzwJID5kbfj1H4iuxDq3Rgfxp1VzvqBxd3p6yPGbmJ8xnKq2dufUjoayw8"
-            @"2v622jWUxhiiBa6nXrgdVX88V6FdSxxRMZMHjoRmuF+FEGYNVvZFxI8/lknqMcn9W/StIz91sdzcazs9MtRBbRKIU4UDjnpknqT1"
-            @"5rz/AMTzLb67buufkVGfnJPzE16PqAslgUSXTKiKXUkZVuuTmvJb+c63q888EeI5ZFiiX9B+mTWtB6tsaZ2Ov6rKlqkQkzFHHJMA"
-            @"exxtX9Wqr4Ri8rSA56yyM34Dj+lZXieY4vCvKRmK3B/Nz/Suh0uE2+nW0OMFIxn69TVOyhYC9nNIaZz60uaxuSKTTC1BNMJqRD1w"
-            @"frVLV3ggtS9zNtUH93x8wftsI5z+dF5fJa7UCtLcSf6uFPvN/gPes+K2uEuhe6iVlueUggGCinttP8yRVIDkrwLqhklCGG/TPmKF"
-            @"wJgOpwOjeorLljaPGcEEZDDuK9NudKjurZELeVcRuZVmQYIkPU/SuI1+WKe4QiBoLkAi5XGFL5+8B7jmt4O+iEY1LUphwgbIPt3F"
-            @"N21rYQyinlaKLAfQvh3Sk0TRLWxTBaJPnI/ic8sfzrSHTmlory3qWFFFFABRSZGcZ5paACiiigApsiLIjI4yrDBFOooAw77THiPm"
-            @"Q5dByR3FUd4K42L9QOa6qqF3pySMZI1AbuvQGrUu4GHSZqSRdjFSpUg9D1FRGrAN7D+I/nR58q9JXH/AjUbU0mgRDf3V5EfNRnuY"
-            @"sZeHPzD3X1+hrC0TX5dBm1KWFGn026l85WVcmJj1Vh1B+vpXTLMixlWgR27MScisq5sYZ5/PjdoLheDLEcE+zDoR9apNbMZz+ta7"
-            @"JraCGBPsNi3Ds/Ly+yIDk1a0TTVsR9tuk8iOJT5UTkZUd3Y/3j+laMayW9wc2Vud/SeIbCfqMHH54qt4hS4n0yWKMujyYREVhl2P"
-            @"qfTGTVX6IDG02db2ezuJ0Jt3vZGct90yMPk/LH612W4iuf16EWvhtUtwB9naIrj1DDmtzzAyggcEZzSk76hcdmkNNBpc1IhetZmo"
-            @"6i8c32KwQTXrDOD92If3mP8ASkvtQle4+w6bhrnH7yU8rAPU+p9BUtjpsFjGBGXLk7nkY/NIT1Jp2tuA2ztItNikuJ5TLOwzNO/V"
-            @"vYeg9AKntIXkY3Nyu2RhhEP/ACzX0+p71L5ayMpcZCHIHv61NnAouIVELMFUgepPQVxXjhYTrbGAHaEVSx/iIAyf1rswa4nxSwMv"
-            @"m/355B/3yFH9K2or3rgzDCrjnP4U1lFIG5pzsSBntxXYSRHiil8xl4DYFFQB9KUVBeSCG1llOTsUtgHGcVjL4ogWP54m3AfNzwD2"
-            @"Ge+ePzryDQ6Ciub/AOEtiKMRbsMMAMt1Gfm/HrirD+JYQrYhdXC5G9lA6ZHOe9AGzJGkgw6hgOeaZ5JX/VyMPZvmFVNF1NtTt2lM"
-            @"PlhW25DZ3e49BWjQBTkvlglEc+ASM7l5H/1qtI6yKGRgynuKR4o5PvorfUVD9lSHLwlkP90Hg/hT0As0VWtrxJm2MCkg6q39Ks0g"
-            @"CiiigCvd2cd0mGGGHRh1FYF5bSWr7ZOnZh0NdPUc0KTxlJFDKe1UpWA5I4qMmtDUdNe0y6ZeL19PrWaTWiaARjVO4DwyefGNyniV"
-            @"AOT6MPcfqKsscU1iVwT35oENSRZYw8bBlPRhWfrchtrWO8Az9llWRh6qflb9DWnaQWb3Obh5YFPVojjJ9x/9apPEXhy2m0yWWG/l"
-            @"liZSoi3AAkjjoAT9DQmrgcp4tuVl0a5S0xKvymV15VRkd+menFbGksTpVozSNIWiU7m6nIrFSQXXgNuACtuVIA7qf/rVf8MTed4e"
-            @"sm7qhQ/gSKp7Aam6srUtRnluDp+ljdckfvZf4YB7+9S38txI4tLP5ZWGXmI4iX19z6CprO0t9Ot/Lh4QfM7t1Y9yTSWgBplhHp1t"
-            @"5SHcSdzuerN6mrdV4JWmzJjbGfuA9T71PmgBw4oLUwn3pM0APDc+1cT4jO7TtNfvI0sn/fTZ/rXXXkghs55P7kbN+Qrh/FE+24tL"
-            @"TtbW6KfqRk/0raluJmWDSlsj6VErZ4yKUtgda6biAmim7qKVwPpllDKVYAg8EHvURtbc4zBGccD5BxRRXlFmRqVlbLnEKDHbaKxZ"
-            @"oYyeY0PblRRRWkRMu6dqE0EmxFjAbGfkAz+VdLBIZEBOOnaiipkCJD0qjaXkk08iMFwpwMCiikMtywRzD94gPoe4qvBK4u3tydyK"
-            @"MgnrRRQBcooopAFFFFACEAggjIPY1y2u20drdKIRtVlyR6UUVUdwMvrmmNRRViG0ooopgcrpRP8AwimpL2VpgPyqx4Pdl8Nhh1Rp"
-            @"CKKKp7MDagQJGMZJb5iT1JNVLljNqsVq5/ciPzSo/iOcDPtRRSQGiKM0UUgI3J3U5T8tFFMZU1Y/8Sy594yK8/11y+tXhY5xKR+A"
-            @"4FFFbUxMpJ1p2aKK2EAooooEf//Z"
-            ];
-            NSData *d = [[NSData alloc] initWithBase64EncodedString:[parts componentsJoinedByString:@""] options:0];
-            if (d) yutaImg = [UIImage imageWithData:d];
+        NSString *gameVariant = self.pendingGameVariant;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            [self openFreeFireVariant:gameVariant];
         });
-        if (yutaImg) {
-            CGContextSaveGState(ctx);
-            [pill addClip];
-            double phase = [[NSDate date] timeIntervalSince1970];
-            CGFloat osc = (CGFloat)(sin(phase * 1.6) * 6.0); // Yuta oscillates left/right
-            CGFloat imgW = pillRect.size.width * 1.12, imgH = imgW; // aspect-fill whole rectangle
-            [yutaImg drawInRect:CGRectMake(pillRect.origin.x + (pillRect.size.width - imgW) / 2 + osc, pillRect.origin.y + (pillRect.size.height - imgH) / 2, imgW, imgH)
-                      blendMode:kCGBlendModeNormal alpha:0.55];
-            [[UIColor colorWithRed:0 green:0 blue:0 alpha:0.45] setFill];
-            UIRectFill(pillRect);
-            CGContextRestoreGState(ctx);
-        }
-        [[UIColor colorWithRed:0.55 green:0.25 blue:1.0 alpha:1] setStroke]; pill.lineWidth = 5; [pill stroke];
-        // Yuta circle avatar left (like reference), no signal bars / no other logo
-        CGFloat avatarD = (entries.count == 1) ? 84 : 64;
-        CGRect avatarRect = CGRectMake(pillRect.origin.x + 14, pillRect.origin.y + (pillRect.size.height - avatarD) / 2, avatarD, avatarD);
-        if (yutaImg) {
-            CGContextSaveGState(ctx);
-            [[UIBezierPath bezierPathWithOvalInRect:avatarRect] addClip];
-            double phase2 = [[NSDate date] timeIntervalSince1970];
-            CGFloat osc2 = (CGFloat)(sin(phase2 * 1.6) * 3.0);
-            [yutaImg drawInRect:CGRectInset(avatarRect, -6 + osc2, -6) blendMode:kCGBlendModeNormal alpha:1.0];
-            CGContextRestoreGState(ctx);
-        }
-        [[UIColor colorWithRed:0.65 green:0.3 blue:1.0 alpha:1] setStroke];
-        UIBezierPath *avatarRing = [UIBezierPath bezierPathWithOvalInRect:avatarRect];
-        avatarRing.lineWidth = 4; [avatarRing stroke];
-        [[UIColor colorWithRed:1 green:0.15 blue:0.25 alpha:1] setFill];
-        [[UIBezierPath bezierPathWithOvalInRect:CGRectMake(pillRect.origin.x + 10, pillRect.origin.y + 8, 16, 16)] fill]; // red dot
-
-
-        if (entries.count == 1) {
-            // Only FPS counter over moving Yuta background: no bars, no delta
-            NSArray *entry = entries.firstObject;
-            NSDictionary *numAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:44],
-                                       NSForegroundColorAttributeName: entry[2], NSStrokeColorAttributeName: [UIColor blackColor], NSStrokeWidthAttributeName: @-4};
-            NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:24],
-                                         NSForegroundColorAttributeName: white};
-            CGSize numSize = [(NSString *)entry[0] sizeWithAttributes:numAttrs];
-            CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-            CGFloat totalW = numSize.width + 14 + labelSize.width;
-            CGFloat startX = pillRect.origin.x + 112 + (pillRect.size.width - 112 - totalW) / 2; // centre right of avatar
-            [(NSString *)entry[0] drawAtPoint:CGPointMake(startX, pillRect.origin.y+(pillRect.size.height-numSize.height)/2) withAttributes:numAttrs];
-            [(NSString *)entry[1] drawAtPoint:CGPointMake(startX+numSize.width+14, pillRect.origin.y+(pillRect.size.height-labelSize.height)/2+4) withAttributes:labelAttrs];
-        } else {
-            // Compact 2x2 grid over Yuta background
-            CGFloat gridX = pillRect.origin.x + 88;
-            CGFloat colW = (pillRect.size.width - 100) / 2;
-            CGFloat rowH = 44;
-            for (NSUInteger i = 0; i < entries.count; i++) {
-                NSArray *entry = entries[i];
-                CGFloat cx = gridX + (i % 2) * colW;
-                CGFloat cy = pillRect.origin.y + 10 + (i / 2) * rowH;
-                NSDictionary *labelAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:16],
-                                             NSForegroundColorAttributeName: [UIColor colorWithRed:0.75 green:0.72 blue:0.85 alpha:1]};
-                [(NSString *)entry[1] drawAtPoint:CGPointMake(cx, cy + 12) withAttributes:labelAttrs];
-                CGSize labelSize = [(NSString *)entry[1] sizeWithAttributes:labelAttrs];
-                NSDictionary *valAttrs = @{NSFontAttributeName: [UIFont boldSystemFontOfSize:23],
-                                           NSForegroundColorAttributeName: entry[2]};
-                NSString *valText = entry[0];
-                [valText drawAtPoint:CGPointMake(cx + labelSize.width + 8, cy + 4) withAttributes:valAttrs];
-            }
-        }
-        UIGraphicsPopContext();
-        CGContextRelease(ctx);
     }
-    CGColorSpaceRelease(space);
-    CVPixelBufferUnlockBaseAddress(pixelBuffer, 0);
-
-    return pixelBuffer;
 }
-
-#pragma mark - AVPictureInPictureControllerDelegate
-
-- (void)pictureInPictureControllerWillStartPictureInPicture:(AVPictureInPictureController *)controller {
-    [self applyPiPControlsStyle];
-    // Move the live layer into the PiP window content view.
-    if (self.pipContentView) { [self.pipCallVC.view layoutIfNeeded]; [self.pipContentView layoutIfNeeded]; }
-    if (self.pipContentView && self.pipLayer.superlayer != self.pipContentView.layer) {
-        [self.pipLayer removeFromSuperlayer];
-        self.pipLayer.frame = self.pipContentView.bounds;
-        [self.pipContentView.layer addSublayer:self.pipLayer];
-    }
-    [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-}
-- (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)controller {
-    [self applyPiPControlsStyle];
-    if (self.pipContentView) { [self.pipCallVC.view layoutIfNeeded]; [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
-    [self enqueueOverlayFrame:self.latestFPSMetrics ?: [self fpsMetrics]];
-    // stay: user goes home then enters Free Fire manually
-}
-
-- (void)pictureInPictureController:(AVPictureInPictureController *)controller
-    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL restored))completionHandler {
-    // Tap on square must NOT bring user back into app
-    if (completionHandler) completionHandler(NO);
-}
-
-- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
-    [self applyPiPWindowSize]; // same 180x90 window back inline, pill 140x60 inside
-    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 180, 90); }
-    // Move the live layer back inline, same small rectangle size.
-    if (self.pipView && self.pipLayer.superlayer != self.pipView.layer) {
-        [self.pipLayer removeFromSuperlayer];
-        self.pipLayer.frame = self.pipView.bounds;
-        [self.pipView.layer addSublayer:self.pipLayer];
-    }
-    self.pipView.hidden = YES;
-}
-
-- (void)pictureInPictureController:(AVPictureInPictureController *)controller
-    failedToStartPictureInPictureWithError:(NSError *)error {
-}
-
-- (void)pictureInPictureController:(AVPictureInPictureController *)c setPlaying:(BOOL)playing {
-    if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); // always live, ignore pause taps
-}
-- (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)c {
-    return CMTimeRangeMake(kCMTimeZero, CMTimeMake(86400, 1)); // finite: no LIVE badge
-}
-- (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)c { return NO; }
-- (void)pictureInPictureController:(AVPictureInPictureController *)c didTransitionToRenderSize:(CGSize)s {
-    [self applyPiPControlsStyle]; // reapply 180x90 window / 140x60 pill on every size transition
-    if (self.pipContentView) { [self.pipContentView layoutIfNeeded]; self.pipLayer.frame = self.pipContentView.bounds; }
-}
-- (void)pictureInPictureController:(AVPictureInPictureController *)c skipByInterval:(CMTime)i completion:(void (^)(void))done { if (done) done(); }
 
 - (BOOL)prefersStatusBarHidden { return YES; }
 

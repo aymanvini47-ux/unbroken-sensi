@@ -41,5 +41,5 @@ The result is an **unsigned** `.ipa`. It will not install until it is signed
 with your own Apple ID — see `README-SIGNING.md` (Moroccan Darija).
 
 
-### Fixed FPS overlay (no PiP)
-The ACTIVATION action no longer starts AVPictureInPicture. It opens Free Fire, while the separate SpringBoard-injected `UnbrokenFPS` tweak draws a fixed 92×60 floating panel. This cross-app overlay requires a jailbroken device and the tweak to be installed; a normal App Store app cannot create a persistent window over another app on iOS.
+### FPS window (no picture-in-picture)
+See `CHANGES-FPS-WINDOW-NO-PIP.md`: ACTIVE FPS shows the app's own small draggable window, then opens Free Fire. All picture-in-picture code was removed. A normal app window cannot stay over Free Fire on iOS; the `fps-tweak/` SpringBoard window can, on a jailbroken device only.
