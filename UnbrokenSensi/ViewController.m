@@ -642,7 +642,7 @@
         self.pipLayer.transform = CATransform3DIdentity;
         self.pipLayer.frame = b;
     }
-    if (self.pipCallVC) self.pipCallVC.preferredContentSize = CGSizeMake(400, 30);
+    if (self.pipCallVC) self.pipCallVC.preferredContentSize = CGSizeMake(400, 15);
 }
 
 - (void)applyPiPWindowSize {
@@ -650,8 +650,8 @@
     // documented video-call PiP size hint + best-effort private KVC size keys.
     // Every private key is guarded (respondsToSelector + @try) so an
     // unknown/renamed key on any iOS version can never crash.
-    CGSize small = CGSizeMake(400, 30);
-    CGSize inlineSize = CGSizeMake(200, 15);
+    CGSize small = CGSizeMake(400, 15);
+    CGSize inlineSize = CGSizeMake(200, 7.5);
     if (self.pipView && !(self.pipController && self.pipController.isPictureInPictureActive)) {
         self.pipView.frame = CGRectMake(8, 44, inlineSize.width, inlineSize.height);
         self.pipLayer.frame = self.pipView.bounds;
@@ -751,14 +751,14 @@
 }
 
 - (void)setupPiPOverlay API_AVAILABLE(ios(15.0)) {
-    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 200, 15); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
+    if (self.pipController && self.pipLayer) { self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES; [self applyPiPControlsStyle]; self.pipView.frame = CGRectMake(8, 44, 200, 7.5); self.pipLayer.frame = self.pipView.bounds; [self applyPiPWindowSize]; self.pipView.hidden = NO; [self.pipLayer flush]; if (self.pipLayer.controlTimebase) CMTimebaseSetRate(self.pipLayer.controlTimebase, 1.0); return; }
     // Layer must be in a visible view hierarchy on screen.
-    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 200, 15)];
+    self.pipView = [[UIView alloc] initWithFrame:CGRectMake(8, 44, 200, 7.5)];
     self.pipView.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipView.opaque = YES; self.pipView.userInteractionEnabled = NO; // fixed position, cannot move // opaque black corners matching pill
     self.pipLayer = [[AVSampleBufferDisplayLayer alloc] init];
     self.pipLayer.frame = self.pipView.bounds;
     self.pipLayer.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1].CGColor;
-    self.pipLayer.cornerRadius = 7.5;
+    self.pipLayer.cornerRadius = 3.75;
     self.pipLayer.masksToBounds = YES;
     self.pipLayer.videoGravity = AVLayerVideoGravityResize;
     self.pipLayer.opaque = YES; // opaque background like reference
@@ -778,7 +778,7 @@
     // requests a 100x50 rectangle instead of the tall playback window,
     // and video-call PiP has no AO VIVO / playback controls.
     self.pipCallVC = [[AVPictureInPictureVideoCallViewController alloc] init];
-    self.pipCallVC.preferredContentSize = CGSizeMake(400, 30);
+    self.pipCallVC.preferredContentSize = CGSizeMake(400, 15);
     self.pipCallVC.view.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipCallVC.view.opaque = YES;
     self.pipContentView = [[UIView alloc] initWithFrame:self.pipCallVC.view.bounds];
     self.pipContentView.backgroundColor = [UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1]; self.pipContentView.opaque = YES;
@@ -802,7 +802,7 @@
 - (CVPixelBufferRef)renderOverlayPixelBufferWithMetrics:(NSDictionary *)metrics {
     if (!metrics) metrics = self.latestFPSMetrics ?: [self fpsMetrics];
     self.latestFPSMetrics = metrics;
-    const int W = 1200, H = 90;
+    const int W = 1200, H = 45;
     CVPixelBufferRef pixelBuffer = NULL;
     // IOSurface-backed is REQUIRED: PiP renders out-of-process, a plain
     // heap pixel buffer shows as black in the PiP window.
@@ -860,7 +860,7 @@
         UIGraphicsPushContext(ctx);
         // Flip: bitmap context origin is bottom-left.
         CGContextTranslateCTM(ctx, 0, H);
-        CGContextScaleCTM(ctx, 6, -6);
+        CGContextScaleCTM(ctx, 6, -3);
         CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
         CGContextSetShouldAntialias(ctx, YES);
         CGContextSetAllowsAntialiasing(ctx, YES);
@@ -1162,7 +1162,7 @@
 
 - (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)controller {
     [self applyPiPWindowSize]; // same 70x35 window back inline, pill fills window
-    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 200, 15); }
+    if (self.pipView) { self.pipView.frame = CGRectMake(8, 44, 200, 7.5); }
     // Move the live layer back inline, same small rectangle size.
     if (self.pipView && self.pipLayer.superlayer != self.pipView.layer) {
         [self.pipLayer removeFromSuperlayer];
