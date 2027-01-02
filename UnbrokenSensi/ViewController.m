@@ -864,13 +864,10 @@
         CGContextSetInterpolationQuality(ctx, kCGInterpolationHigh);
         CGContextSetShouldAntialias(ctx, YES);
         CGContextSetAllowsAntialiasing(ctx, YES);
-        // Pill at 35 percent, centred. Surround is the same dark
-        // colour as the pill, so the surround stays minimal.
+        // Pill fills the whole window edge-to-edge: no scaled-down
+        // pill and no big dark background surround around it.
         [[UIColor colorWithRed:0.05 green:0.04 blue:0.11 alpha:1] setFill];
         UIRectFill(CGRectMake(0, 0, 70, 35));
-        CGContextTranslateCTM(ctx, 35, 17.5);
-        CGContextScaleCTM(ctx, 0.35, 0.35);
-        CGContextTranslateCTM(ctx, -35, -17.5);
         CGRect pillRect = CGRectMake(0.75, 0.75, 68.5, 33.5);
         CGFloat radius = pillRect.size.height / 2.0; // full pill
         UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:radius];
